@@ -16,8 +16,12 @@ let passCount = 0,
   failCount = 0;
 const params = new URLSearchParams(location.search || location.hash.slice(1));
 const STOP_BEFORE_DOUBLE = params.get("stop") === "beforedouble";
+const QUIET_1404 =
+  typeof window.__gr1404Query === "string" &&
+  params.get("telemetry") !== "1";
 
 function post(tag, detail) {
+  if (QUIET_1404) return;
   try {
     const x = new XMLHttpRequest();
     x.open("POST", "/t", true);
@@ -92,7 +96,12 @@ function drawLines() {
 function mark(tag, detail) {
   const raw = detail;
   detail = terse(detail);
-  lines.push(tag + (detail == null || detail === "" ? "" : "  " + detail));
+  const entry = tag + (detail == null || detail === "" ? "" : "  " + detail);
+  lines.push(entry);
+  if (typeof window.__grSendWebhook === "function") {
+    if (!window.__grJbLines) window.__grJbLines = [];
+    if (window.__grJbLines.length < 100) window.__grJbLines.push("[jb] " + entry);
+  }
   drawLines();
   post(tag, raw);
 }
@@ -3665,6 +3674,24 @@ let allDone = false,
           failCount +
           (allDone ? "" : "  INCOMPLETE"),
       );
+    if (
+      !handedOff &&
+      !payloadRunning &&
+      typeof window.__grSendWebhook === "function" &&
+      !window.__grWebhookSent
+    ) {
+      window.__grWebhookSent = true;
+      try {
+        const body = (window.__grJbLines || lines).join("\n");
+        const tail = (window.__grJbLines || lines).slice(-10).join("\n").replace(/```/g, "'''");
+        window.__grSendWebhook(
+          "PS4 14.04 | FAIL | exited before afunix handoff\n```\n" + tail + "\n```",
+          "UA: " + navigator.userAgent + "\n\n" + body,
+          "ps4-1404-jb-fail.txt",
+          false,
+        );
+      } catch (eWh) {}
+    }
     if (!handedOff) {
       try {
         finishUI(payloadRunning);
