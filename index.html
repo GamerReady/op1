@@ -91,8 +91,8 @@ hr{border:none;border-top:1px solid #1a1a1a;margin:14px 0}
          10.01-12.02  lapse      (js/chain_lapse.js, 11.52 aliases 11.50)
          12.50-12.52  poops      (js/chain_poops.js)
          13.00-13.52  this page  (js/jb.js)
-         14.00-14.02  afterglow  (js/afterglow.js, 14.02 is GoldHEN-only)
-         14.04        afunix     (js/chain_afunix.js + js/stages/, HEN-only)
+         14.00-14.02  afterglow  (js/afterglow.js, 14.02 uses goldhen_1402.bin / hen_1404.bin)
+         14.04        afunix     (js/chain_afunix.js + js/stages/, goldhen_1404.bin / hen_1404.bin)
        13.00 is not poops here: its row has the full kernel table and is
        proven through the aio chain this page already runs.
        12.20-12.49 are absent on purpose -- lapse ends at 12.02 and poops
@@ -148,42 +148,31 @@ hr{border:none;border-top:1px solid #1a1a1a;margin:14px 0}
             setState("Ready", "ok");
             ptitle.textContent = "Choose Payload (Press X)";
 
-            var allowGH = fwnum !== 1404;
-            var allowHen = fwnum !== 1402;
-
-            /* ── GoldHEN (default, always focused first when available) ── */
+            /* ── GoldHEN (default, always focused first) ── */
             var btnGH = document.createElement("button");
             btnGH.className = "btn";
             btnGH.textContent = "GoldHEN";
             btnGH.setAttribute("tabindex", "1");
-            btnGH.disabled = !allowGH;
-            btnGH.onclick = function () { if (!btnGH.disabled) go("goldhen"); };
+            btnGH.onclick = function () { go("goldhen"); };
 
             /* ── HEN (only reachable by navigating right / sliding pad) ── */
             var btnHen = document.createElement("button");
             btnHen.className = "btn ghost";
             btnHen.textContent = "HEN";
             btnHen.setAttribute("tabindex", "2");
-            btnHen.disabled = !allowHen;
-            btnHen.onclick = function () { if (!btnHen.disabled) go("hen"); };
+            btnHen.onclick = function () { go("hen"); };
 
             container.appendChild(btnGH);
             container.appendChild(btnHen);
 
             /*
-             * Focus GoldHEN whenever it is available, otherwise fall back to
-             * HEN (e.g. 14.04 is HEN-only). Pressing X on the PS4 controller
+             * Focus GoldHEN immediately. Pressing X on the PS4 controller
              * fires the focused button immediately.
              */
-            if (allowGH) { btnGH.focus(); }
-            else if (allowHen) { btnHen.focus(); }
+            btnGH.focus();
 
             var note = $("note");
-            if (note) {
-                if (fwnum === 1402) note.textContent = "GoldHEN only on 14.02";
-                else if (fwnum === 1404) note.textContent = "HEN only on 14.04";
-                else note.textContent = "";
-            }
+            if (note) { note.textContent = ""; }
 
             /*
              * Keyboard trap: arrow-key / D-pad navigation between

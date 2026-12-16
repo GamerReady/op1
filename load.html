@@ -133,7 +133,7 @@
       if (fwMatch) {
         var fwMinor = parseInt(fwMatch[2], 16).toString(16);
         if (fwMinor.length < 2) fwMinor = "0" + fwMinor;
-        if (fwMatch[1] + "." + fwMinor === "14.04" && payload !== "goldhen") {
+        if (fwMatch[1] + "." + fwMinor === "14.04") {
           var whParam = urlParams.get("webhook");
           var whCk = urlParams.get("webhook_ck") === "1";
           if (!whParam && location.search && location.hash) {

@@ -31,12 +31,27 @@
   // NOTHING IS LAUNCHED HERE. H4.go() is a separate call.
   // ===================================================================
   var H = { bin: null, map: null, fd: -1, size: 0x200000, done: 0,
-            ready: false, started: false, entry: 0, chunks: 0 };
+            ready: false, started: false, entry: 0, chunks: 0, kind: "hen" };
   window.H4 = H;
 
-  var URL4 = "bin/hen_1404.bin";
-  var WANT_BYTES = 574464, WANT_ENTRY = 0x5990, CH = 0x10000;
-  var WANT_SHA = "15bcd0bb546e2164e2640bcded2fa8835d4f769b5043288c9636bc7ec37210fe";
+  var CH = 0x10000;
+  var PROFILES = {
+    hen: {
+      url: "bin/hen_1404.bin",
+      bytes: 574464,
+      entry: 0x5990,
+      chunks: 9,
+      sha: "15bcd0bb546e2164e2640bcded2fa8835d4f769b5043288c9636bc7ec37210fe",
+    },
+    goldhen: {
+      url: "bin/goldhen_1404.bin",
+      bytes: 324984,
+      entry: 0x16ab,
+      chunks: 5,
+      sum: 0x26387a2,
+      sha: "7d5985ae6ffd22d66f2a25dd56d0ce3212f87fdd4e67bd7d309401bba2991870",
+    },
+  };
 
   function L(tag, d){
     try {
@@ -62,9 +77,12 @@
   function A(s){ var a = []; for (var i = 0; i < s.length; i++)
                    a.push(s.charCodeAt(i) & 0xff); return a; }
 
-  H.load = function () {
+  H.load = function (kind) {
+    kind = (kind === "goldhen") ? "goldhen" : "hen";
+    var prof = PROFILES[kind];
+    H.kind = kind;
     var x = new XMLHttpRequest();
-    x.open("GET", URL4, false);
+    x.open("GET", prof.url, false);
     x.overrideMimeType("text/plain; charset=x-user-defined");
     x.send(null);
     var t = x.responseText, n = t.length;
@@ -77,38 +95,56 @@
     var sum = 0; for (var j = 0; j < n; j++) sum = (sum + b[j]) >>> 0;
     var head = ""; for (var k = 0; k < 6; k++) head += hx2(b[k]);
 
-    var g = {
-      bytes:      (n === WANT_BYTES),
-      head_e9:    (b[0] === 0xe9),
-      entry:      (H.entry === WANT_ENTRY),
-      chunks:     (H.chunks === 9),
-      range1404:  at(b, 0x59db, [0x66,0x2d,0xda,0x01,0x66,0x3d,0xa2,0x03]),
-      range1402:  (findB(b, [0x66,0x2d,0xda,0x01,0x66,0x3d,0xa0,0x03]) < 0),
-      cmpdi1404:  at(b, 0x1270c, [0x66,0x81,0xff,0x7c,0x05]),
-      cmpdi1402:  at(b, 0x126fe, [0x66,0x81,0xff,0x7a,0x05]),
-      patchdisp:  at(b, 0x2720,  [0x66,0x81,0x7c,0x24,0x16,0x7c,0x05]),
-      cmpsi1404:  at(b, 0x3b4c,  [0x66,0x81,0xfe,0x7c,0x05]),
-      cmpr14w:    at(b, 0x51e9,  [0x66,0x41,0x81,0xfe,0x7c,0x05]),
-      henTag:     (findB(b, A("[HEN]")) === 0xc960),
-      noGold:     (findB(b, A("[GoldHEN]")) < 0),
-      dataPath:   (findB(b, A("/data")) === 0xb850),
-      mmap1404:   (findB(b, [0x48,0x8d,0xb2,0xc0,0x39,0x3b,0x00]) >= 0),
-      noSuppress: (findB(b, [0x40,0x0f,0x95,0xc5,0x66,0x41,0x81,0xfc,
-                             0x7c,0x05,0x0f,0x95,0xc0,0x21,0xc5]) < 0)
-    };
+    var g;
+    if (kind === "goldhen") {
+      g = {
+        bytes:       (n === prof.bytes),
+        head_e9:     (b[0] === 0xe9),
+        entry:       (H.entry === prof.entry),
+        chunks:      (H.chunks === prof.chunks),
+        sum:         (sum === prof.sum),
+        kexecCall:   at(b, 0x16cd, [0xbf,0x0b,0x00,0x00,0x00,0x31,0xc0,0xe8,0xca,0x01,0x00,0x00]),
+        syscallStub: at(b, 0x18a3, [0x48,0x31,0xc0,0x49,0x89,0xca,0x0f,0x05,0xc3]),
+        goldTag:     (findB(b, A("[GoldHEN]")) === 0x4f263),
+        alreadyTag:  (findB(b, A("GoldHEN is already loaded!")) === 0x4f373),
+        noHen:       (findB(b, A("[HEN]")) < 0)
+      };
+    } else {
+      g = {
+        bytes:      (n === prof.bytes),
+        head_e9:    (b[0] === 0xe9),
+        entry:      (H.entry === prof.entry),
+        chunks:     (H.chunks === prof.chunks),
+        range1404:  at(b, 0x59db, [0x66,0x2d,0xda,0x01,0x66,0x3d,0xa2,0x03]),
+        range1402:  (findB(b, [0x66,0x2d,0xda,0x01,0x66,0x3d,0xa0,0x03]) < 0),
+        cmpdi1404:  at(b, 0x1270c, [0x66,0x81,0xff,0x7c,0x05]),
+        cmpdi1402:  at(b, 0x126fe, [0x66,0x81,0xff,0x7a,0x05]),
+        patchdisp:  at(b, 0x2720,  [0x66,0x81,0x7c,0x24,0x16,0x7c,0x05]),
+        cmpsi1404:  at(b, 0x3b4c,  [0x66,0x81,0xfe,0x7c,0x05]),
+        cmpr14w:    at(b, 0x51e9,  [0x66,0x41,0x81,0xfe,0x7c,0x05]),
+        henTag:     (findB(b, A("[HEN]")) === 0xc960),
+        noGold:     (findB(b, A("[GoldHEN]")) < 0),
+        dataPath:   (findB(b, A("/data")) === 0xb850),
+        mmap1404:   (findB(b, [0x48,0x8d,0xb2,0xc0,0x39,0x3b,0x00]) >= 0),
+        noSuppress: (findB(b, [0x40,0x0f,0x95,0xc5,0x66,0x41,0x81,0xfc,
+                               0x7c,0x05,0x0f,0x95,0xc0,0x21,0xc5]) < 0)
+      };
+    }
     var fails = [];
     for (var kk in g) if (!g[kk]) fails.push(kk);
     H.gates = g; H.gatesPassed = (fails.length === 0);
     H.sum = sum;
-    L("LOAD", "len " + n + " head " + head + " entry 0x" + H.entry.toString(16)
+    L("LOAD", "kind=" + kind + " url=" + prof.url + " status=" + x.status
+      + " len " + n + " head " + head + " entry 0x" + H.entry.toString(16)
       + " chunks " + H.chunks + " sum 0x" + sum.toString(16)
       + " gates " + (Object.keys(g).length - fails.length) + "/"
       + Object.keys(g).length
       + (fails.length ? ("  FAILED: " + fails.join(",")) : "  ALL PASS"));
-    return JSON.stringify({ step: "load", bytes: n, head: head,
+    return JSON.stringify({ step: "load", kind: kind, url: prof.url,
+      status: x.status, bytes: n, head: head,
       entry: "0x" + H.entry.toString(16), chunks: H.chunks,
       sum: "0x" + sum.toString(16), gates: g, failed: fails,
-      passed: H.gatesPassed, sha_expected: WANT_SHA });
+      passed: H.gatesPassed, sha_expected: prof.sha });
   };
 
   // NOTE: the METHOD is mapit(); H.map stays the ADDRESS.
