@@ -1,4 +1,5 @@
 CACHE MANIFEST
+# 14.02 + 14.04
 
 ./
 index.html
@@ -10,15 +11,20 @@ load.html?payload=goldhen&log=1
 rpc_worker.js
 js/jb.js
 js/afterglow.js
+js/chain_afunix.js
 js/chain_lapse.js
 js/chain_poops.js
+js/stages/01_fire_bh.js
+js/stages/02_hen_def.js
 js/core.js
 js/mem.js
 js/int64.js
 js/ps4_offsets.js
 js/rpc_worker.js
 bin/hen.bin
+bin/hen_1404.bin
 bin/goldhen.bin
+bin/goldhen_1402.bin
 bin/patches/1001.bin
 bin/patches/1100.bin
 bin/patches/1150.bin
@@ -29,6 +35,7 @@ bin/patches/1302.bin
 bin/patches/1350.bin
 bin/patches/1352.bin
 bin/patches/1400.bin
+bin/patches/1402.bin
 
 NETWORK:
 *

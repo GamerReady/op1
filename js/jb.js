@@ -1,7 +1,13 @@
 import { establishPrimitive } from "./core.js";
 import { installWindowP, pairStatus } from "./mem.js";
 import { int64 } from "./int64.js";
-import { offsetsFor, GOLDHEN_BIN, HEN_BIN } from "./ps4_offsets.js";
+import {
+  offsetsFor,
+  GOLDHEN_BIN,
+  GOLDHEN_1402_BIN,
+  HEN_BIN,
+  HEN_1404_BIN,
+} from "./ps4_offsets.js";
 
 const outEl = document.getElementById("out");
 const stateEl = document.getElementById("state");
@@ -145,6 +151,7 @@ let pinRestore = null;
 
 let jbRestoreHook = null;
 let allDone = false,
+  handedOff = false,
   jailbroken = false,
   kpatched = false,
   payloadRunning = false;
@@ -184,14 +191,34 @@ let allDone = false,
     const fwNum = parseInt(fwKey.replace(".", ""), 10);
     const stageRow = ownKernelStage
       ? "afterglow"
-      : fwNum <= 1202
-        ? "lapse"
-        : fwNum === 1250 || fwNum === 1252
-          ? "poops"
-          : fwNum > 1202 && fwNum < 1250
-            ? "none"
-            : "aio";
+      : fwNum === 1404
+        ? "afunix"
+        : fwNum <= 1202
+          ? "lapse"
+          : fwNum === 1250 || fwNum === 1252
+            ? "poops"
+            : fwNum > 1202 && fwNum < 1250
+              ? "none"
+              : "aio";
     const ownStage = stageRow !== "aio";
+
+    const requestedPayload = params.get("payload");
+    if (fwNum === 1402 && requestedPayload === "hen") {
+      mark("PAYLOAD-UNSUPPORTED", "14.02 supports GoldHEN only");
+      state("HEN is not supported on 14.02 (use GoldHEN)", "bad");
+      const msgEl = document.getElementById("msg");
+      if (msgEl) msgEl.textContent = "HEN is not supported on 14.02";
+      allDone = true;
+      return;
+    }
+    if (fwNum === 1404 && requestedPayload === "goldhen") {
+      mark("PAYLOAD-UNSUPPORTED", "14.04 supports HEN only");
+      state("GoldHEN is not supported on 14.04 (use HEN)", "bad");
+      const msgEl = document.getElementById("msg");
+      if (msgEl) msgEl.textContent = "GoldHEN is not supported on 14.04";
+      allDone = true;
+      return;
+    }
 
     const DO_JB = params.get("jb") !== "0";
     const DO_PATCH = params.get("patch") !== "0";
@@ -231,18 +258,24 @@ let allDone = false,
        prints: that stage carries its own patch set and picks its enabler from
        ?payload, so nothing here is fetched. The paths named are the ones it
        actually uses, so the log does not lie. */
+    const afterglowPatch =
+      "bin/patches/" + (off.kpatch || fwKey.replace(".", "") + ".bin");
     const KPATCH_FILE = ownKernelStage
-      ? "bin/patches/1400.bin (afterglow)"
-      : ownStage
-        ? "bin/patches/" +
-          (off.kpatch || fwKey.replace(".", "") + ".bin") +
-          " (" + stageRow + ")"
-        : "bin/patches/" + (off.kpatch || fwKey.replace(".", "") + ".bin");
+      ? afterglowPatch + " (afterglow)"
+      : stageRow === "afunix"
+        ? "js/stages/01_fire_bh.js (afunix)"
+        : ownStage
+          ? "bin/patches/" +
+            (off.kpatch || fwKey.replace(".", "") + ".bin") +
+            " (" + stageRow + ")"
+          : "bin/patches/" + (off.kpatch || fwKey.replace(".", "") + ".bin");
     const PAYLOAD_FILE = ownKernelStage
-      ? GOLDHEN_BIN + "|" + HEN_BIN + " (per payload)"
-      : ownStage
-        ? GOLDHEN_BIN + "|" + HEN_BIN + " (per payload)"
-        : off.payload || HEN_BIN;
+      ? (fwNum === 1402 ? GOLDHEN_1402_BIN + " (goldhen)" : GOLDHEN_BIN + "|" + HEN_BIN + " (per payload)")
+      : stageRow === "afunix"
+        ? HEN_1404_BIN + " (afunix)"
+        : ownStage
+          ? GOLDHEN_BIN + "|" + HEN_BIN + " (per payload)"
+          : off.payload || HEN_BIN;
     const needPatch = ["k_sysent_661", "k_jmp_rsi"].filter(
       (k) => off[k] === undefined,
     );
@@ -391,18 +424,25 @@ let allDone = false,
       state("running the " + stageRow + " stage...", "warn");
       let stageOk = false;
       try {
-        await import(
-          stageRow === "poops" ? "./chain_poops.js" : "./chain_lapse.js"
-        );
+        if (stageRow === "afunix") {
+          window.__finishUI = finishUI;
+          await import("./chain_afunix.js");
+          handedOff = true;
+        } else {
+          await import(
+            stageRow === "poops" ? "./chain_poops.js" : "./chain_lapse.js"
+          );
+        }
         stageOk = true;
       } catch (stageErr) {
         mark("STAGE-THREW", (stageErr && stageErr.message) || String(stageErr));
         state("the " + stageRow + " stage threw", "bad");
       }
-      mark(
-        "STAGE-VERDICT",
-        "fw=" + fwKey + " stage=" + stageRow + " loaded=" + (stageOk ? 1 : 0),
-      );
+      if (!handedOff)
+        mark(
+          "STAGE-VERDICT",
+          "fw=" + fwKey + " stage=" + stageRow + " loaded=" + (stageOk ? 1 : 0),
+        );
       allDone = true;
       return;
     }
@@ -760,10 +800,14 @@ let allDone = false,
           mark: markQuiet,
           state: state,
           off: off,
+          fw: fwKey,
 
-          /* this repo's files: bin/patches/1400.bin and the two enablers */
-          patchSet: "bin/patches/1400.bin",
-          enablers: { goldhen: GOLDHEN_BIN, hen: HEN_BIN },
+          /* this repo's files: patch set and enablers for the detected firmware */
+          patchSet: afterglowPatch,
+          enablers: {
+            goldhen: fwNum === 1402 ? GOLDHEN_1402_BIN : GOLDHEN_BIN,
+            hen: fwNum === 1402 ? null : HEN_BIN,
+          },
         });
       } catch (agErr) {
         mark(
@@ -3612,16 +3656,19 @@ let allDone = false,
     try {
       if (typeof A !== "undefined" && A) A.busy = 0;
     } catch (e) {}
-    mark(
-      "PROOF-SUMMARY-FINAL",
-      "pass=" +
-        passCount +
-        " fail=" +
-        failCount +
-        (allDone ? "" : "  INCOMPLETE"),
-    );
-    try {
-      finishUI(payloadRunning);
-    } catch (eUI) {}
+    if (!handedOff)
+      mark(
+        "PROOF-SUMMARY-FINAL",
+        "pass=" +
+          passCount +
+          " fail=" +
+          failCount +
+          (allDone ? "" : "  INCOMPLETE"),
+      );
+    if (!handedOff) {
+      try {
+        finishUI(payloadRunning);
+      } catch (eUI) {}
+    }
   }
 })();
