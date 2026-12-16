@@ -38,6 +38,7 @@ export const REQUIRED_KEYS = [
    js/jb.js and js/afterglow.js both take their paths from here. */
 export const GOLDHEN_BIN = "bin/goldhen.bin";
 export const GOLDHEN_1402_BIN = "bin/goldhen_1402.bin";
+export const GOLDHEN_1404_BIN = "bin/goldhen_1404.bin";
 export const HEN_BIN = "bin/hen.bin";
 export const HEN_1404_BIN = "bin/hen_1404.bin";
 
@@ -571,20 +572,21 @@ PS4["14.00"] = Object.assign({}, PS4["13.52"], {
 /* 14.02 inherits the userland offsets from 14.00 (byte-identical WebKit to
    13.52/14.00; every gadget is byte-checked before use). Its kernel offsets,
    bootstrap and 15 patch sites live in js/afterglow.js, ported from
-   https://github.com/mansoor0x/sps (GoldHEN-only). */
+   https://github.com/mansoor0x/sps. HEN uses bin/hen_1404.bin, which
+   covers 4.74-14.04 including all 14.02 (0x57a) dispatchers. */
 PS4["14.02"] = Object.assign({}, PS4["14.00"], {
   alias_of: "13.52-webkit",
   own_kernel_stage: true,
   fw_status:
     "state=14.02 webkit=inherited-from-14.00 (checked at runtime) " +
     "kernel=afterglow-apm-UAF (js/afterglow.js: 14.02 tables from mansoor0x/sps) " +
-    "kpatch=1402.bin payload=goldhen_1402.bin bug=apm",
+    "kpatch=1402.bin payload=goldhen_1402.bin|hen_1404.bin bug=apm",
   kpatch: "1402.bin",
   payload: undefined,
 });
 
 /* 14.04 is driven by js/chain_afunix.js and the two standalone stages under
-   js/stages/ (ported from https://github.com/saudid0s/1404hen, HEN-only).
+   js/stages/ (ported from https://github.com/saudid0s/1404hen).
    Values below are carried verbatim from 1404hen/ps4_offsets.js rather than
    inherited from PS4["14.00"] above because chain_afunix.js expects the
    measured J0269904 libkernel RVAs (k__error 0x25e70, k_pthread_create
@@ -595,7 +597,7 @@ PS4["14.04"] = {
     "state=14.04-hen (saudid0s/1404hen) shares=14.00-userland " +
     "webkit=byte-identical-to-13.50/14.00/14.02 " +
     "kernel=afunix+01_fire_bh (js/chain_afunix.js + js/stages/) " +
-    "payload=hen_1404.bin",
+    "payload=goldhen_1404.bin|hen_1404.bin",
   wk_expm1_builtin: 0x2586880,
   wk_JSFunction_m_function: 0x28,
   wk_POP_RDI_RET: 0x5c480,

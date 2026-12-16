@@ -5,6 +5,7 @@ import {
   offsetsFor,
   GOLDHEN_BIN,
   GOLDHEN_1402_BIN,
+  GOLDHEN_1404_BIN,
   HEN_BIN,
   HEN_1404_BIN,
 } from "./ps4_offsets.js";
@@ -211,23 +212,6 @@ let allDone = false,
               : "aio";
     const ownStage = stageRow !== "aio";
 
-    const requestedPayload = params.get("payload");
-    if (fwNum === 1402 && requestedPayload === "hen") {
-      mark("PAYLOAD-UNSUPPORTED", "14.02 supports GoldHEN only");
-      state("HEN is not supported on 14.02 (use GoldHEN)", "bad");
-      const msgEl = document.getElementById("msg");
-      if (msgEl) msgEl.textContent = "HEN is not supported on 14.02";
-      allDone = true;
-      return;
-    }
-    if (fwNum === 1404 && requestedPayload === "goldhen") {
-      mark("PAYLOAD-UNSUPPORTED", "14.04 supports HEN only");
-      state("GoldHEN is not supported on 14.04 (use HEN)", "bad");
-      const msgEl = document.getElementById("msg");
-      if (msgEl) msgEl.textContent = "GoldHEN is not supported on 14.04";
-      allDone = true;
-      return;
-    }
 
     const DO_JB = params.get("jb") !== "0";
     const DO_PATCH = params.get("patch") !== "0";
@@ -279,9 +263,9 @@ let allDone = false,
             " (" + stageRow + ")"
           : "bin/patches/" + (off.kpatch || fwKey.replace(".", "") + ".bin");
     const PAYLOAD_FILE = ownKernelStage
-      ? (fwNum === 1402 ? GOLDHEN_1402_BIN + " (goldhen)" : GOLDHEN_BIN + "|" + HEN_BIN + " (per payload)")
+      ? (fwNum === 1402 ? GOLDHEN_1402_BIN + "|" + HEN_1404_BIN + " (per payload)" : GOLDHEN_BIN + "|" + HEN_BIN + " (per payload)")
       : stageRow === "afunix"
-        ? HEN_1404_BIN + " (afunix)"
+        ? GOLDHEN_1404_BIN + "|" + HEN_1404_BIN + " (afunix)"
         : ownStage
           ? GOLDHEN_BIN + "|" + HEN_BIN + " (per payload)"
           : off.payload || HEN_BIN;
@@ -815,7 +799,7 @@ let allDone = false,
           patchSet: afterglowPatch,
           enablers: {
             goldhen: fwNum === 1402 ? GOLDHEN_1402_BIN : GOLDHEN_BIN,
-            hen: fwNum === 1402 ? null : HEN_BIN,
+            hen: fwNum === 1402 ? HEN_1404_BIN : HEN_BIN,
           },
         });
       } catch (agErr) {

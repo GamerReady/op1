@@ -315,9 +315,13 @@ function makeRpc(worker) {
         const primitiveAttemptsText = params.get("primattempts") || "";
         const primitiveAttempts = /^[1-6]$/.test(primitiveAttemptsText)
             ? parseInt(primitiveAttemptsText, 10) : 6;
+        const wantGoldhen = params.get("payload") === "goldhen" || window.selectedPayload === "goldhen";
+        const payloadKind = wantGoldhen ? "goldhen" : "hen";
+        const payloadLabel = wantGoldhen ? "GoldHEN" : "HEN";
         markQuiet("INIT-1404",
             "h1=" + params.get("h1") + " repl=" + params.get("repl")
             + " slots=" + params.get("slots") + " prim=" + primitiveAttempts
+            + " payload=" + payloadKind
             + " src=" + (location.search ? "search" : location.hash ? "hash" : "fallback")
             + (window.__gr1404ReplaceErr ? " replaceErr=" + window.__gr1404ReplaceErr : ""));
         if (H1_SAFE)
@@ -18881,8 +18885,8 @@ function makeRpc(worker) {
                     '(function(){return JSON.stringify({safe:window.__SR_SAFE===true,'
                     + 'verdict:(window.__SR&&window.__SR.VERDICT)||null});})()',
                     ['"verdict":"SAFE-TO-DIE"']],
-                ["HEN loader", "js/stages/02_hen_def.js", null, ["H4 ready"]],
-                ["payload allowlist", null, "H4.load()", ['"passed":true']],
+                [payloadLabel + " loader", "js/stages/02_hen_def.js", null, ["H4 ready"]],
+                ["payload allowlist", null, "H4.load('" + payloadKind + "')", ['"passed":true']],
                 ["map RWX + copy", null, "H4.mapit()", ['"spotBad":0']],
                 ["byte read-back", null, "H4.check()", ['"ready":true']],
                 ["launch", null, "H4.go('LAUNCH')", ['"started":true']],
@@ -19010,8 +19014,8 @@ function makeRpc(worker) {
             }
             if (allStagesOk) {
                 payloadRunning = true;
-                markQuiet("JB-DONE", "all " + JB_STAGES.length + " stages passed -- HEN started");
-                finishStage1404(true, "HEN started");
+                markQuiet("JB-DONE", "all " + JB_STAGES.length + " stages passed -- " + payloadLabel + " started");
+                finishStage1404(true, payloadLabel + " started");
             } else {
                 markQuiet("JB-FAILED", failMsg);
                 finishStage1404(false, failMsg);
