@@ -9,11 +9,57 @@ import { offsetsFor } from "./ps4_offsets.js";
 const outEl = document.getElementById("out");
 const stateEl = document.getElementById("state");
 const lines = [];
-
-const INIT_PARAMS = new URLSearchParams(location.search || location.hash.slice(1));
+const HAS_WEBHOOK = typeof window.__grSendWebhook === "function";
+const WEBHOOK_CK = HAS_WEBHOOK && window.__gr1404WebhookCk === true;
+const fullLines = HAS_WEBHOOK ? (window.__grJbLines ? window.__grJbLines.slice() : []) : null;
+let fullChars = fullLines ? fullLines.join("\n").length : 0;
+const FULL_MAX_LINES = 2000;
+const FULL_MAX_CHARS = 240000;
+const ckBuf = WEBHOOK_CK ? [] : null;
+const CK_FLUSH_TAGS = {
+    BOOT: 1, NEIGHBOURHOOD: 1, "GATE-IMPORT": 1, "V-654": 1,
+    "WRAP-655": 1, "SWEEP-654": 1, "KX0-HUNT": 1, "KXW0-SYSENT": 1,
+    TEARDOWN: 1, EXC: 1, FATAL: 1, HALT: 1, END: 1,
+};
+const t0Ms = Date.now();
+function readQueryString() {
+    return location.search || location.hash.slice(1) || window.__gr1404Query || "";
+}
+const INIT_PARAMS = new URLSearchParams(readQueryString());
 const SHOW_LOG = INIT_PARAMS.get("log") === "1";
 const TELEMETRY = INIT_PARAMS.get("telemetry") === "1";
 const VERBOSE = INIT_PARAMS.get("verbose") === "1";
+if (HAS_WEBHOOK) {
+    try {
+        window.addEventListener("error", function (ev) {
+            _recordFull("WIN-ERROR  " + ((ev && ev.message) || "unknown")
+                + (ev && ev.filename ? " @" + ev.filename + ":" + ev.lineno : ""));
+        });
+    } catch (e) { }
+}
+function _recordFull(entry) {
+    if (!fullLines) return;
+    const dt = ((Date.now() - t0Ms) / 1000).toFixed(2) + "s";
+    const stamped = "[" + dt + "] " + entry;
+    if (fullLines.length < FULL_MAX_LINES && fullChars + stamped.length <= FULL_MAX_CHARS) {
+        fullLines.push(stamped);
+        fullChars += stamped.length + 1;
+    } else if (fullLines.length === FULL_MAX_LINES) {
+        fullLines.push("[log truncated at " + FULL_MAX_LINES + " lines]");
+    }
+}
+function _buildWebhookPayload(header, includeTail) {
+    const src = fullLines && fullLines.length ? fullLines : lines;
+    const head = "UA: " + navigator.userAgent
+        + "\nURL: " + location.pathname + (location.search ? location.search : "")
+        + "\nLines: " + src.length + "\n\n";
+    let content = header + " (" + src.length + " lines)";
+    if (includeTail && src.length) {
+        const tail = src.slice(-14).join("\n").replace(/```/g, "'''").slice(-1500);
+        content += "\n```\n" + tail + "\n```";
+    }
+    return { content: content, fileText: head + src.join("\n") };
+}
 
 function post(tag, detail) {
     if (!TELEMETRY) return;
@@ -50,7 +96,9 @@ function mark(tag, detail) {
 }
 function _markLine(tag, detail) {
     detail = terse(detail);
-    lines.push(tag + (detail == null || detail === "" ? "" : "  " + detail));
+    const entry = tag + (detail == null || detail === "" ? "" : "  " + detail);
+    lines.push(entry);
+    _recordFull(entry);
     const esc = function (t) {
         return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;")
                         .replace(/>/g, "&gt;");
@@ -61,7 +109,7 @@ function _markLine(tag, detail) {
     // on the PS4 WebProcess's small JS/DOM heap a long session ends in an
     // out-of-memory kill. Append one text node, keep a fixed window, never
     // parse HTML.
-    const LOGMAX = 160;
+    const LOGMAX = 250;
     if (lines.length > LOGMAX) lines.splice(0, lines.length - LOGMAX);
     const lastLine = lines[lines.length - 1];
     const cls = /FAIL|ERROR|THREW|MISMATCH|WRONG|MISSING|TIMEOUT|NOT-FOUND/i.test(lastLine) ? "bad"
@@ -87,6 +135,22 @@ function finishStage1404(ok, msg) {
     if (uiFinished) return;
     uiFinished = true;
     if (msg) state(msg, ok ? "ok" : "bad");
+    if (HAS_WEBHOOK && !window.__grWebhookSent) {
+        window.__grWebhookSent = true;
+        try {
+            const label = ok ? "OK" : "FAIL";
+            const pld = _buildWebhookPayload(
+                "PS4 14.04 | " + label + (msg ? " | " + msg : ""),
+                true
+            );
+            window.__grSendWebhook(
+                pld.content,
+                pld.fileText,
+                "ps4-1404-" + (ok ? "ok" : "fail") + ".txt",
+                false
+            );
+        } catch (e) { }
+    }
     if (typeof window.__finishUI === "function") {
         try { window.__finishUI(!!ok); } catch (e) { }
     } else if (!SHOW_LOG && document.body) {
@@ -245,12 +309,17 @@ function makeRpc(worker) {
     let worker = null;
     let p = null, sc = null, stubOf = null;
     try {
-        const params = new URLSearchParams(location.search || location.hash.slice(1));
+        const params = new URLSearchParams(readQueryString());
         const H1_SAFE = params.get("h1") === "1";
         // Keep this separate from the existing `attempts` kernel-race knob.
         const primitiveAttemptsText = params.get("primattempts") || "";
         const primitiveAttempts = /^[1-6]$/.test(primitiveAttemptsText)
             ? parseInt(primitiveAttemptsText, 10) : 6;
+        markQuiet("INIT-1404",
+            "h1=" + params.get("h1") + " repl=" + params.get("repl")
+            + " slots=" + params.get("slots") + " prim=" + primitiveAttempts
+            + " src=" + (location.search ? "search" : location.hash ? "hash" : "fallback")
+            + (window.__gr1404ReplaceErr ? " replaceErr=" + window.__gr1404ReplaceErr : ""));
         if (H1_SAFE)
             mark("H1-SAFE-MODE", "WebProcess userland evidence only; patch/payload fetch disabled");
 
@@ -852,7 +921,7 @@ function makeRpc(worker) {
                     if (typeof v === "object" && "i32" in v && "lo" in v) return "sc i32=" + v.i32 + " lo=" + (v.lo >>> 0).toString(16) + " hi=" + ((v.hi || 0) >>> 0).toString(16);
                     if (typeof v === "object" && v.addr) return "buf@" + v.addr;
                     return JSON.stringify(v);
-                } catch (e) { return String(v); }
+                } catch (e) { return "SER-ERR:" + (e && e.message ? e.message : e); }
             };
             let dfd = -1;
             const dceopen = function () { const pb = alloc(0x20); const s = "/dev/dce"; pb.u8.fill(0); for (let i = 0; i < s.length; i++) pb.u8[i] = s.charCodeAt(i) & 0xff; dfd = sc(SYS.open, pb.addr, 2, 0).i32; return dfd; };
@@ -18830,7 +18899,48 @@ function makeRpc(worker) {
                 }
                 return list;
             };
-            window.__gr1404Log = function (tag, detail) { markQuiet(tag, detail); };
+            const summarizeStep1 = function (v) {
+                if (!v || typeof v !== "object") return { raw: String(v).slice(0, 400) };
+                const z = v.Z && typeof v.Z === "object" ? v.Z : null;
+                const ra = z && (z.RAref || (z.I_phys && z.I_phys.RA));
+                const kx = ra && ra.KX && typeof ra.KX === "object" ? ra.KX : null;
+                const kxw = ra && ra.KXW && typeof ra.KXW === "object" ? ra.KXW : null;
+                const gt = z && z.G_triple && typeof z.G_triple === "object" ? z.G_triple : null;
+                const td = v.Z_teardown && typeof v.Z_teardown === "object" ? v.Z_teardown : null;
+                const sr = window.__SR && typeof window.__SR === "object" ? window.__SR : null;
+                return {
+                    uid: v.uid,
+                    FATAL: v.FATAL || null,
+                    HALTED: v.HALTED || (z && z.HALTED) || null,
+                    EXC: (z && z.EXC) || null,
+                    nb: z && z.A_neighbourhood ? z.A_neighbourhood.opened : null,
+                    gate: z && z.F_GATE ? true : false,
+                    triple: gt ? { rc655: gt.rc655, TRIPLE: gt.TRIPLE, ABORT: gt.ABORT || null, W_after: gt.W_after || null } : null,
+                    freeB: z && z.I_phys ? { FORGED: z.I_phys.FREEB_FORGED, HALTED: z.I_phys.HALTED || null } : null,
+                    kx: kx ? { ok: kx.ok, good: kx.good, bad: kx.bad, step: kx.step, EXC: kx.EXC || null } : null,
+                    kxw: kxw ? { ok: kxw.ok, JLE: kxw.JLE, after_evict: kxw.after_evict || null, sy_call: kxw.sy_call || null } : null,
+                    sr: sr ? { SAFE: sr.SAFE, VERDICT: sr.VERDICT, method: sr.method || null, HALT: sr.HALT || null, EXC: sr.EXC || null } : null,
+                    td: td ? { closed: td.closed, nb_closed: td.nb_closed, EXC: td.EXC || null } : null,
+                };
+            };
+            window.__gr1404Log = function (tag, detail) {
+                markQuiet(tag, detail);
+                if (ckBuf) {
+                    const s = tag + (detail == null || detail === "" ? "" : "  " + detail);
+                    ckBuf.push(s);
+                    const base = String(tag).replace(/^AA\d+-/, "");
+                    if (CK_FLUSH_TAGS[base] || ckBuf.length >= 25) {
+                        const chunk = ckBuf.splice(0, ckBuf.length).join("\n");
+                        window.__grSendWebhook(
+                            "PS4 14.04 | CK | " + tag + "\n```\n"
+                                + chunk.replace(/```/g, "'''").slice(-1600) + "\n```",
+                            chunk.length > 1600 ? chunk : null,
+                            "ps4-1404-ck-" + base.toLowerCase() + ".txt",
+                            true
+                        );
+                    }
+                }
+            };
 
             let allStagesOk = true;
             let failMsg = "";
@@ -18844,7 +18954,7 @@ function makeRpc(worker) {
                 if (stagePath !== null) {
                     const c = await xhr("GET", stagePath, null);
                     if (!((c.s === 200 || (c.s === 0 && c.t)) && c.t)) {
-                        failMsg = "step " + stepNum + " (" + label + "): cannot load " + stagePath;
+                        failMsg = "step " + stepNum + " (" + label + "): cannot load " + stagePath + " (status " + c.s + ")";
                         markQuiet("JB" + stepNum + "-FETCH-FAILED", failMsg);
                         allStagesOk = false;
                         break;
@@ -18853,19 +18963,43 @@ function makeRpc(worker) {
                 }
                 state("step " + stepNum + "/" + JB_STAGES.length + ": " + label + "...", "warn");
                 markQuiet("JB" + stepNum + "-RUN", label + " (" + code.length + " B)");
-                await new Promise(function (r) { setTimeout(r, 20); });
+                if (HAS_WEBHOOK && (stepNum === 1 || stepNum === JB_STAGES.length)) {
+                    try {
+                        const snap = _buildWebhookPayload(
+                            "PS4 14.04 | RUNNING | starting step " + stepNum + "/" + JB_STAGES.length + " (" + label + ")",
+                            false
+                        );
+                        await window.__grSendWebhook(
+                            snap.content, snap.fileText, "ps4-1404-pre-step" + stepNum + ".txt", false
+                        );
+                    } catch (e) { }
+                }
+                await new Promise(function (r) { setTimeout(r, stepNum === 1 ? 500 : 20); });
                 let out;
                 try { out = eval(code); if (out && typeof out.then === "function") out = await out; }
                 catch (e) { out = "ERR:" + (e && e.message ? e.message : e); }
-                const raw = ser(out);
-                const cands = jbCands(raw);
-                const good = gates.every(function (gate) {
-                    return cands.some(function (cand) { return cand.indexOf(gate) !== -1; });
-                });
+                let raw, good;
+                if (si === 0) {
+                    // Check step 1 directly on the returned object instead of
+                    // JSON.stringify-ing the full duplicated RA tree (avoids OOM).
+                    const z1 = out && typeof out === "object" && out.Z && typeof out.Z === "object" ? out.Z : null;
+                    const ra1 = z1 && (z1.RAref || (z1.I_phys && z1.I_phys.RA));
+                    const kxw1 = ra1 && ra1.KXW && typeof ra1.KXW === "object" ? ra1.KXW : null;
+                    const ae1 = kxw1 && kxw1.after_evict && typeof kxw1.after_evict === "object" ? kxw1.after_evict : null;
+                    good = !!(kxw1 && kxw1.JLE === true && ae1 && ae1.bad === 0 && ae1.sy_call === true);
+                    raw = ser(summarizeStep1(out));
+                    markQuiet("JB1-SUMMARY", raw);
+                } else {
+                    raw = ser(out);
+                    const cands = jbCands(raw);
+                    good = gates.every(function (gate) {
+                        return cands.some(function (cand) { return cand.indexOf(gate) !== -1; });
+                    });
+                }
                 markQuiet("JB" + stepNum + (good ? "-OK" : "-GATE-FAILED"),
                     label + " gates=" + gates.join(" & ") + " " + (good ? "present" : "ABSENT"));
                 if (!good) {
-                    markQuiet("JB" + stepNum + "-RES", raw.slice(0, 400));
+                    markQuiet("JB" + stepNum + "-RES", raw.slice(0, 800));
                     failMsg = "step " + stepNum + " (" + label + "): gate failed";
                     allStagesOk = false;
                     break;
@@ -22442,7 +22576,7 @@ function makeRpc(worker) {
             if (typeof window.__cleanBar === "function") {
                 try { window.__cleanBar(); } catch (e) { }
             }
-            finishStage1404(false);
+            finishStage1404(false, (stateEl && stateEl.textContent) || "exited before stages");
         }
     }
 })();
