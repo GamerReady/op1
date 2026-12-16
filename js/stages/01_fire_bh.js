@@ -1137,6 +1137,12 @@
           CK("SR-VERDICT", tag + ": no pool open -- 82627DA0 never runs"); }
         return;
       }
+      if (sr.SAFE === true && sr.method) {
+        CK("SR-SKIP", tag + ": already safe by " + sr.method
+           + " -- the destructor cannot reach the release walk, so there "
+           + "is nothing left to neutralise object by object");
+        return;
+      }
       if (!RAx || !RAx.MAPP || !RAx.OURS || !RAx.QWR) {
         sr.VERDICT = "NO-WINDOW"; sr.SAFE = false;
         sr.HALT = "the physical window or our struct proc was never "
@@ -1144,12 +1150,6 @@
                 + "be neutralised. DO NOT start anything that kills this "
                 + "process.";
         CK("SR-STOP", tag + ": " + sr.HALT); return;
-      }
-      if (sr.SAFE === true && sr.method) {
-        CK("SR-SKIP", tag + ": already safe by " + sr.method
-           + " -- the destructor cannot reach the release walk, so there "
-           + "is nothing left to neutralise object by object");
-        return;
       }
       sr.ran = true;
       var MAPPf = RAx.MAPP, QWf = RAx.QWR, DHx = RAx.DHI;
@@ -2152,13 +2152,27 @@
                         + "covers " + NORD; return R; }
                 for (var wi3 = 0; wi3 < W3.length; wi3++)
                   p.write4(WIN.Ava.add32(wi3 * 4), W3[wi3]);
-                p.read4(WIN.Ava.add32(0x800));   // alias is stale on read 1
-                R.rb_ok = 0;
-                for (var rb = 0; rb < W3.length; rb++)
-                  if ((p.read4(WIN.Ava.add32(rb * 4)) >>> 0) === W3[rb]) R.rb_ok++;
+                var rbTry = 0, rbBadIdx = -1, rbBadGot = 0;
+                for (rbTry = 0; rbTry < 5; rbTry++) {
+                  p.read4(WIN.Ava.add32(0x800 + (rbTry & 3) * 0x400));   // alias can lag on read 1
+                  R.rb_ok = 0; rbBadIdx = -1;
+                  for (var rb = 0; rb < W3.length; rb++) {
+                    var rg = p.read4(WIN.Ava.add32(rb * 4)) >>> 0;
+                    if (rg === W3[rb]) R.rb_ok++;
+                    else {
+                      if (rbBadIdx < 0) { rbBadIdx = rb; rbBadGot = rg; }
+                      p.write4(WIN.Ava.add32(rb * 4), W3[rb]);
+                    }
+                  }
+                  if (R.rb_ok === W3.length) break;
+                }
+                if (rbTry > 0 && R.rb_ok === W3.length) R.rb_retries = rbTry;
                 if (R.rb_ok !== W3.length) {
                   R.ERR = "only " + R.rb_ok + " of " + W3.length
-                        + " descriptors read back"; return R; }
+                        + " descriptors read back after " + rbTry
+                        + " tries (first @" + rbBadIdx + " want "
+                        + h32(W3[rbBadIdx]) + " got " + h32(rbBadGot) + ")";
+                  return R; }
                 R.rc655 = callAddr(WANT[655].addr, WIN.Vva,
                                    R.ndesc * 0x10000, 0).i32|0;
                 if (R.rc655 !== 0) {
@@ -3456,9 +3470,9 @@
                 RA.KX.step = "direct";
                 var all = [];
                 for (var si = 0; si < KX_SITES.length; si++)
-                  all.push([KX_SITES[si][0], KX_SITES[si][1], "site"]);
+                  all.push([KX_SITES[si][0], KX_SITES[si][1], "site", KX_SITES[si][2]]);
                 for (var ii = 0; ii < KX_INV.length; ii++)
-                  all.push([KX_INV[ii][0], KX_INV[ii][1], "inv"]);
+                  all.push([KX_INV[ii][0], KX_INV[ii][1], "inv", null]);
                 var kxMaxRva = 0;
                 for (var mr = 0; mr < all.length; mr++)
                   if (all[mr][0] > kxMaxRva) kxMaxRva = all[mr][0];
@@ -3509,18 +3523,26 @@
                 // ---- 5. the stock bytes, site by site -----------
                 RA.KX.step = "compare";
                 var good = 0, bad = 0, skipped = 0, badtxt = [], dump = [];
+                var alreadyPatched = 0, patchTotal = 0, invBad = 0;
                 for (var c5 = 0; c5 < all.length; c5++) {
                   var rva5 = all[c5][0], want5 = all[c5][1];
+                  var kind5 = all[c5][2], post5 = all[c5][3];
+                  if (kind5 === "site" && post5 !== null) patchTotal++;
                   if (want5 === null) { skipped++;
                     dump.push(h32(rva5) + "=computed-at-write-time");
                     continue; }
                   var pp5 = kxPhysOf(rva5);
                   if (pp5 < 0) { skipped++;
+                    if (kind5 === "inv") invBad++;
                     dump.push(h32(rva5) + "=no-PDE"); continue; }
                   var B5 = kxBase(pp5);
                   var got5 = rdB(B5.bs, B5.o, want5.length / 2);
                   var m5 = (got5 === want5);
-                  if (m5) good++; else { bad++;
+                  if (m5) good++; else {
+                    bad++;
+                    if (kind5 === "inv") invBad++;
+                    if (kind5 === "site" && post5 !== null && got5 === post5)
+                      alreadyPatched++;
                     badtxt.push(h32(rva5) + " want " + want5
                                 + " got " + got5); }
                   dump.push(h32(rva5) + "@" + h32(pp5) + "=" + got5
@@ -3528,6 +3550,10 @@
                 }
                 RA.KX.good = good; RA.KX.bad = bad;
                 RA.KX.skipped = skipped;
+                RA.KX.alreadyPatched = alreadyPatched;
+                RA.KX.patchTotal = patchTotal;
+                RA.KX.alreadyPatchedAll = (bad > 0 && invBad === 0
+                  && alreadyPatched === patchTotal && bad === alreadyPatched);
                 RA.KX.ok = (bad === 0 && good > 0);
                 CK("KX7-STOCK", good + " site(s) hold their STOCK "
                    + "bytes, " + bad + " differ, " + skipped
@@ -3539,6 +3565,19 @@
                       + "The kernel is UNPATCHED and every address "
                       + "was walked for THIS boot.")
                    : ("NOT clean: " + bad + " differ. Do not write."));
+                if (RA.KX.alreadyPatchedAll) {
+                  var app = kxPhysOf(0x1102d88);
+                  if (app >= 0) {
+                    var AB5 = kxBase(app);
+                    var asLo = p.read4(AB5.bs.add32(AB5.o)) >>> 0;
+                    var asHi = p.read4(AB5.bs.add32(AB5.o + 4)) >>> 0;
+                    RA.KX.sy_call_now = hx(asHi, asLo);
+                  }
+                  CK("KX9-ALREADY", "all " + alreadyPatched + "/" + patchTotal
+                     + " patch sites ALREADY hold patched bytes"
+                     + (RA.KX.sy_call_now ? (" (sysent[11].sy_call=" + RA.KX.sy_call_now + ")") : "")
+                     + " -- kernel was patched earlier on this boot; full restart (cold boot, not Rest Mode) required");
+                }
 
                 // ============ 6. THE WRITES =====================
                 RA.KXW = { rows: [], ok: false };

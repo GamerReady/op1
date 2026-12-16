@@ -18917,7 +18917,7 @@ function makeRpc(worker) {
                     gate: z && z.F_GATE ? true : false,
                     triple: gt ? { rc655: gt.rc655, TRIPLE: gt.TRIPLE, ABORT: gt.ABORT || null, W_after: gt.W_after || null } : null,
                     freeB: z && z.I_phys ? { FORGED: z.I_phys.FREEB_FORGED, HALTED: z.I_phys.HALTED || null } : null,
-                    kx: kx ? { ok: kx.ok, good: kx.good, bad: kx.bad, step: kx.step, EXC: kx.EXC || null } : null,
+                    kx: kx ? { ok: kx.ok, good: kx.good, bad: kx.bad, alreadyPatched: kx.alreadyPatched || 0, alreadyPatchedAll: !!kx.alreadyPatchedAll, sy_call_now: kx.sy_call_now || null, step: kx.step, EXC: kx.EXC || null } : null,
                     kxw: kxw ? { ok: kxw.ok, JLE: kxw.JLE, after_evict: kxw.after_evict || null, sy_call: kxw.sy_call || null } : null,
                     sr: sr ? { SAFE: sr.SAFE, VERDICT: sr.VERDICT, method: sr.method || null, HALT: sr.HALT || null, EXC: sr.EXC || null } : null,
                     td: td ? { closed: td.closed, nb_closed: td.nb_closed, EXC: td.EXC || null } : null,
@@ -18978,7 +18978,7 @@ function makeRpc(worker) {
                 let out;
                 try { out = eval(code); if (out && typeof out.then === "function") out = await out; }
                 catch (e) { out = "ERR:" + (e && e.message ? e.message : e); }
-                let raw, good;
+                let raw, good, alreadyPatched = false;
                 if (si === 0) {
                     // Check step 1 directly on the returned object instead of
                     // JSON.stringify-ing the full duplicated RA tree (avoids OOM).
@@ -18986,6 +18986,7 @@ function makeRpc(worker) {
                     const ra1 = z1 && (z1.RAref || (z1.I_phys && z1.I_phys.RA));
                     const kxw1 = ra1 && ra1.KXW && typeof ra1.KXW === "object" ? ra1.KXW : null;
                     const ae1 = kxw1 && kxw1.after_evict && typeof kxw1.after_evict === "object" ? kxw1.after_evict : null;
+                    alreadyPatched = !!(ra1 && ra1.KX && ra1.KX.alreadyPatchedAll);
                     good = !!(kxw1 && kxw1.JLE === true && ae1 && ae1.bad === 0 && ae1.sy_call === true);
                     raw = ser(summarizeStep1(out));
                     markQuiet("JB1-SUMMARY", raw);
@@ -19000,7 +19001,9 @@ function makeRpc(worker) {
                     label + " gates=" + gates.join(" & ") + " " + (good ? "present" : "ABSENT"));
                 if (!good) {
                     markQuiet("JB" + stepNum + "-RES", raw.slice(0, 800));
-                    failMsg = "step " + stepNum + " (" + label + "): gate failed";
+                    failMsg = alreadyPatched
+                        ? "step 1: kernel already patched (27/27) -- full restart (cold boot) required"
+                        : "step " + stepNum + " (" + label + "): gate failed";
                     allStagesOk = false;
                     break;
                 }
