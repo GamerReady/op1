@@ -179,6 +179,30 @@ const api = {
         return true;
     },
 
+    // Wait on a word owned by the main WebProcess, then pivot immediately.
+    // This removes the JavaScript/message-loop gap from two-thread syscall
+    // races.  The ready word lets the main thread prove that the worker is
+    // already polling before it enters its native chain.
+    fireWhenU32(flagLo, flagHi, want, readyLo, readyHi,
+                sLo, sHi, timeoutMs) {
+        if (!armed) throw new Error("pivot is not armed");
+        timeoutMs = (timeoutMs | 0) || 2000;
+        view(readyLo >>> 0, readyHi >>> 0).setUint32(0, 1, true);
+        const flag = view(flagLo >>> 0, flagHi >>> 0);
+        const deadline = Date.now() + timeoutMs;
+        let spins = 0;
+        const maxSpins = Math.max(250000,
+            Math.min(25000000, timeoutMs * 100000));
+        while (spins++ < maxSpins && Date.now() < deadline) {
+            if ((flag.getUint32(0, true) >>> 0) === (want >>> 0)) {
+                api.fire(sLo >>> 0, sHi >>> 0);
+                return { fired: true, timedOut: false };
+            }
+        }
+        return { fired: false, timedOut: true,
+                 iterationCap: spins >= maxSpins };
+    },
+
     disarm() {
         if (!armed) return { restored: false, expm1: null };
         const mf = at([execLo, execHi], M_FUNCTION);
