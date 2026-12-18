@@ -217,6 +217,12 @@
           if (!q1404.has("verbose")) q1404.set("verbose", "1");
           if (!q1404.has("slots")) q1404.set("slots", "5000000");
           if (!q1404.has("primattempts")) q1404.set("primattempts", "3");
+          /* Auto-arm the PS4 Pro DMEM test (no UI change, no URL to type):
+             the browser user agent cannot tell Pro from Fat/Slim, but the
+             DMEM map can -- js/stages/01_fire_bh.js stays silent on standard
+             maps and shows one confirm dialog only on Pro-like maps. Pass
+             pro_dmem_manual=0 to opt out entirely. */
+          if (!q1404.has("pro_dmem_manual")) q1404.set("pro_dmem_manual", "1");
           var qs1404 = q1404.toString();
           window.__gr1404Query = qs1404;
           try {
