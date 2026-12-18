@@ -89,6 +89,10 @@ html[dir="rtl"] .lbl{white-space:normal}
         set("v-cache", t, ok ? "ok" : "dim");
     }
 
+    /* Host build revision. Keep in sync with version.json and the cache.appcache
+       comment -- tools/bump-rev.py bumps all three at once. */
+    var GR_REV = 9;
+
     var params = new URLSearchParams(location.search);
     /* Every row js/ps4_offsets.js carries, and which kernel stage drives it:
          9.00-9.60       psfree     (js/chain_psfree.js + js/psfree/bundle.js,
@@ -235,8 +239,11 @@ html[dir="rtl"] .lbl{white-space:normal}
     }
     function cacheUpdated() {
         try { ac.swapCache(); } catch (e) {}
+        try { sessionStorage.setItem("gr_upd", "1"); } catch (e) {}
         setCache(grT("cache_updated"), true);
-        promptReload();
+        setState(grT("update_ready"), "warn");
+        $("picker").style.display = "none";
+        setTimeout(function () { location.reload(); }, 1200);
     }
     function cacheDownloading() {
         setCache(grT("cache_downloading"), false);
@@ -274,6 +281,58 @@ html[dir="rtl"] .lbl{white-space:normal}
             showPicker(supported);
         }
     };
+    /* ---- auto-update ------------------------------------------------------
+       When the console is online, fetch version.json (cache-busted, so it is
+       never answered from any cache) and compare its rev with GR_REV above.
+       A newer rev re-checks the AppCache manifest; only changed files
+       re-download; updateready above swaps the cache and reloads the page.
+       Offline or same rev: silent no-op, the cached copy keeps working.
+       The sessionStorage flag stops reload loops -- if one attempt did not
+       take, the user gets the manual reload button instead. */
+    function grCheckUpdate() {
+        if (navigator.onLine === false || !window.XMLHttpRequest) return;
+        var x = new XMLHttpRequest();
+        x.open("GET", "version.json?_=" + (+new Date()), true);
+        x.timeout = 5000;
+        x.onload = function () {
+            if (x.status < 200 || x.status > 299) return;
+            var v = null;
+            try { v = JSON.parse(x.responseText); } catch (e) { return; }
+            if (!v || typeof v.rev !== "number") return;
+            if (v.rev <= GR_REV) {
+                try { sessionStorage.removeItem("gr_upd"); } catch (e) {}
+                return;
+            }
+            grApplyUpdate();
+        };
+        x.onerror = x.ontimeout = function () {};
+        try { x.send(); } catch (e) {}
+    }
+    function grApplyUpdate() {
+        var tried = false;
+        try {
+            tried = sessionStorage.getItem("gr_upd") === "1";
+            sessionStorage.setItem("gr_upd", "1");
+        } catch (e) {}
+        if (tried) { promptReload(); return; }
+        setState(grT("updating_host"), "warn");
+        setCache(grT("cache_downloading"), false);
+        $("picker").style.display = "none";
+        if (ac) {
+            try {
+                if (ac.status !== ac.DOWNLOADING && ac.status !== ac.UPDATEREADY) ac.update();
+            } catch (e) {}
+            /* updateready reloads via cacheUpdated(); if the manifest re-check
+               found nothing (stale HTTP cache), force one reload */
+            setTimeout(function () {
+                if (ac.status !== ac.UPDATEREADY && ac.status !== ac.DOWNLOADING) location.reload();
+            }, 6000);
+        } else {
+            location.reload();
+        }
+    }
+    setTimeout(grCheckUpdate, 600);
+
     grApply();
 })();
 </script>
