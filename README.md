@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # GamerReady
 
 PS4 9.00–14.04 jailbreak host (GitHub Pages + AppCache offline cache).
@@ -29,3 +30,6 @@ It bumps the three places that carry the revision — `version.json`, the
 `cache.appcache` comment, and `index.html`'s `GR_REV`. Commit its output
 together with the release changes. The `cache.appcache` comment must
 byte-change on every release or offline clients will not re-download.
+=======
+For y'all forkers, at least leave a readme saying that this repo was the original lol
+>>>>>>> origin/main
