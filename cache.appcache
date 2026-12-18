@@ -1,5 +1,5 @@
 CACHE MANIFEST
-# 9.00-9.60 psfree + i18n (rev 6)
+# 9.00-9.60 psfree + i18n (rev 7: lang toggle removed, UI preview)
 
 ./
 index.html
