@@ -48,9 +48,6 @@ hr{border:none;border-top:1px solid #1a1a1a;margin:14px 0}
 
 #note{margin-top:18px;font-size:11px;color:#444;min-height:18px;text-align:center;}
 
-#lang-sel{background:#000;color:#fff;border:1px solid #333;
-  font:12px/1 "Courier New",Courier,monospace;padding:4px 6px;cursor:pointer}
-#lang-sel:focus{outline:2px solid #0078d7;outline-offset:2px}
 html[dir="rtl"] .lbl{white-space:normal}
 </style>
 </head>
@@ -64,7 +61,6 @@ html[dir="rtl"] .lbl{white-space:normal}
   <div class="row"><span class="lbl" data-i18n="support">Support</span><span class="val" id="v-sup">&mdash;</span></div>
   <div class="row"><span class="lbl" data-i18n="status">Status</span><span class="val" id="v-st">detecting firmware...</span></div>
   <div class="row"><span class="lbl" data-i18n="cache">Cache</span><span class="val" id="v-cache">&mdash;</span></div>
-  <div class="row"><span class="lbl" data-i18n="language">Language</span><span class="val"><select id="lang-sel"></select></span></div>
   <hr>
 
   <div id="picker">
@@ -279,7 +275,6 @@ html[dir="rtl"] .lbl{white-space:normal}
         }
     };
     grApply();
-    grFillLangSelect($("lang-sel"));
 })();
 </script>
 </body>
