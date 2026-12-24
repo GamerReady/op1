@@ -9,10 +9,13 @@ https://github.com/brstation/ps4.github.io/tree/main/scamsploited (2026-12-24).
 
 The upstream repository carries no license file. All credit for the exploit
 chain (userland font UAF, kernel stage, ARW worker) belongs to its original
-authors; this repo's port only rewires the UI/log plumbing and asset paths
-(see the header comment in js/chain_1405.js). If the original authors want
-this attribution changed or the port removed, open an issue and it will be
-done.
+authors; this repo's port rewires the UI/log plumbing and asset paths, and
+carries a few small reliability fixes to the vendored chain, each marked
+"port fix" inline (crash guard for missing race-call entries, explicit
+logging of the race-lost path, terminal fail screens instead of an endless
+spinner -- see the header comment in js/chain_1405.js). If the original
+authors want this attribution changed or the port removed, open an issue and
+it will be done.
 
 `bin/goldhen_1405.bin` is GoldHEN v2.4b19.2 for 14.05 (per the original
 package), by the GoldHEN team, redistributed unmodified.
