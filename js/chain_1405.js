@@ -19,7 +19,17 @@
      bin/goldhen_1405.bin (the original used root-absolute paths);
    - the /result sendBeacon and the original page chrome are not ported;
    - the vendored code runs inside try/catch with a pre-armed watchdog, so
-     an unsupported browser gets a fail screen instead of a dead spinner. */
+     an unsupported browser gets a fail screen instead of a dead spinner;
+   - webhook log tail: STARTED / PROGRESS (every 30s while the log grows) /
+     RETRY / OK / FAIL, plus a STALLED fail after 120s of total silence;
+   - fixes to the vendored chain itself (marked "port fix" inline):
+     wBuildCalls no longer throws on a missing call entry, the race-call
+     list no longer pushes undefined sprayCalls slots (this crashed with
+     "TypeError: undefined is not an object (evaluating 'call.args')" on
+     consoles whose fd table had fewer free slots than the original
+     author's), and the qMode===0 race loss is logged as X1408S-NOWIN
+     instead of returning silently. Terminal error tags now show the fail
+     screen instead of leaving the spinner running forever. */
 
 (function () {
   var params = new URLSearchParams(location.search || location.hash.slice(1));
@@ -31,6 +41,7 @@
   var TERM = { done: false };
   var LOAD_ERR = false;
   var HAS_WH = typeof window.__grSendWebhook === "function";
+  var lastActivity = Date.now();
 
   /* Send the log tail to the opt-in Discord webhook (load.html sets
      window.__grSendWebhook from ?webhook=...). Used for STARTED, each
@@ -110,6 +121,7 @@
     if (lines.length > 400) lines.shift();
     drawLines();
     state(text);
+    lastActivity = Date.now();
     if (tag === "X1408S-DONE") {
       TERM.done = true;
       state("GoldHEN launched");
@@ -127,6 +139,14 @@
     }
     if (tag === "X1408S-NOWIN") {
       finish(false);
+      return;
+    }
+    /* port fix: these tags end the vendored chain for good (its catches and
+       abort paths return without logging anything else). Without this the
+       page kept spinning forever and the webhook never heard about it. */
+    if (tag === "X1408S-ABORT" || tag === "X1408S-STOP" || tag === "X1408S-ERR" ||
+        tag === "X1408S-RWERR" || tag === "X1408S-WORKER-ERR" || tag === "X1408S-STALLED") {
+      finish(false);
     }
   }
 
@@ -135,6 +155,22 @@
   setTimeout(function () {
     if (!TERM.done && !finished) finish(false);
   }, 300000);
+
+  /* port fix: periodic webhook progress -- every 30s, if the log grew, send
+     the tail (so a hang is visible in Discord instead of just STARTED), and
+     if the chain goes completely silent for 120s, fail loudly instead of
+     spinning until the 5-minute backstop. */
+  var lastSentN = 0;
+  var progressIv = setInterval(function () {
+    if (finished || TERM.done) { clearInterval(progressIv); return; }
+    if (lines.length > lastSentN) {
+      lastSentN = lines.length;
+      whSend("PROGRESS", false);
+    }
+    if (Date.now() - lastActivity > 120000) {
+      plog("X1408S-STALLED", "no new log lines for 120s");
+    }
+  }, 30000);
 
   try {
 
@@ -879,6 +915,7 @@ function run(){
                     var targetParity=-1;
                     for(var ci=0;ci<calls.length;ci++){
                       var call=calls[ci];
+                      if(!call || !call.args) continue; /* port fix: never crash on a missing call entry */
                       if(targetParity>=0 && ((insts.length&1)!==targetParity)) insts.push(G.XOR);
                       for(var ai=0;ai<call.args.length;ai++){ insts.push(ag[ai]); insts.push(call.args[ai]); }
                       if(targetParity<0) targetParity=insts.length&1;
@@ -893,7 +930,8 @@ function run(){
                     var at=(rig.size||0x2000)-8*insts.length;
                     // align first call target: find its targetIdx = its args*2 + possible XOR/start addr offset; recompute simple: align first syscall ret slot to 16
                     // chain_afunix aligns targetIdx; our targetIdx0 = (startAddr?5:0) - (XOR before first? none) + 2*args0
-                    var tIdx0=(startAddr?5:0)+dc+2*calls[0].args.length+(calls[0].rax!==undefined?3:0);
+                    var c0=calls[0]; if(!c0 || !c0.args) c0={args:[]}; /* port fix: guard calls[0] too */
+                    var tIdx0=(startAddr?5:0)+dc+2*c0.args.length+(c0.rax!==undefined?3:0);
                     if((((rig.K+BigInt(at)+8n*BigInt(tIdx0))&0xfn)!==0n)) at-=8;
                     for(var ii=0;ii<insts.length;ii++) RW.write64(rig.K+BigInt(at+8*ii),BigInt(insts[ii]));
                     RW.write64(rig.P+0x08n,rig.K+BigInt(at));
@@ -1158,7 +1196,7 @@ function run(){
                     for(var dm=1; dm<18; dm++) raceCalls.push(sprayCalls[dm]);
                     for(var sc=0; sc<0; sc++) raceCalls.push({num:41,args:[fd398]});
                     raceCalls.push({num:41,args:[fd398],save:rig2.F+0x08n});
-                    for(var sw=18; sw<115; sw++) raceCalls.push(sprayCalls[sw]);
+                    for(var sw=18; sw<115; sw++){ if(sprayCalls[sw]!==undefined) raceCalls.push(sprayCalls[sw]); } /* port fix: consoles with fewer free fds than the original author's leave undefined slots here -- skip them instead of crashing in wBuildCalls */
                     var TS=PAD+0xf00n;
                     RW.write64(TS,0n); RW.write64(TS+8n,1000000n);
                     var postCalls=[];
@@ -1218,7 +1256,7 @@ function run(){
                     
                     var qHex=function(v){ return (v===null||v===undefined)?"null":"0x"+BigInt(v).toString(16); };
                     ;
-                    if(qMode===0){ ; ; return; }
+                    if(qMode===0){ plog("X1408S-NOWIN","sysent probe failed (qMode=0, race lost)"); return; } /* port fix: was a silent return -> spinner forever */
                     var qOutV=RBUF+0x40n, qOutL=RBUF+0x08n;
                     ;
                     RW.write64(qOutL,4n); RW.write64(qOutV,0n);
