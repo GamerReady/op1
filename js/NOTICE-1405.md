@@ -13,7 +13,9 @@ authors; this repo's port rewires the UI/log plumbing and asset paths, and
 carries a few small reliability fixes to the vendored chain, each marked
 "port fix" inline (crash guard for missing race-call entries, explicit
 logging of the race-lost path, terminal fail screens instead of an endless
-spinner -- see the header comment in js/chain_1405.js). If the original
+spinner, a throttled/capped log view so ?log=1 mode does not exhaust the
+console's memory, RPC failure labels -- see the header comment in
+js/chain_1405.js). If the original
 authors want this attribution changed or the port removed, open an issue and
 it will be done.
 
