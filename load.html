@@ -121,6 +121,20 @@
     <script>
       grApply();
       var rawQuery = location.search || location.hash.slice(1);
+      /* People type load.html#payload=goldhen?log=1&... -- a ? inside the
+         hash where & belongs. Normalize those (only before known param
+         names, so a webhook URL's ?thread_id=... is left alone) and rewrite
+         the URL, so every chain below parses the same clean query. */
+      (function () {
+        var q = String(rawQuery || "").replace(/^\?/, "");
+        var norm = q.replace(/\?(?=(payload|log|webhook|webhook_ck|force|jb|patch|h1|repl|verbose|slots|primattempts|pro_dmem_manual)=)/g, "&");
+        if (norm !== q) {
+          rawQuery = norm;
+          try {
+            history.replaceState(null, "", location.pathname + (location.search ? "?" : "#") + norm);
+          } catch (e) {}
+        }
+      })();
       var urlParams = new URLSearchParams(rawQuery);
       var payload = urlParams.get("payload");
       if (payload === "hen" || payload === "goldhen") window.selectedPayload = payload;
@@ -131,80 +145,86 @@
          hash when location.search is empty so cache.appcache keeps matching.
          Also supports an opt-in ?webhook=https://discord.com/api/webhooks/...
          (and optional &webhook_ck=1) parameter for capturing the full 14.04 log. */
+      /* Opt-in Discord webhook logging for ANY firmware (previously 14.04
+         only): ?webhook=https://discord.com/api/webhooks/... (optional
+         &webhook_ck=1 for per-chunk sends). Lets us see why a jailbreak
+         failed on a console we cannot touch. */
+      var whParam = urlParams.get("webhook");
+      var whCk = urlParams.get("webhook_ck") === "1";
+      if (!whParam && location.search && location.hash) {
+        try {
+          var hp = new URLSearchParams(location.hash.slice(1));
+          whParam = hp.get("webhook");
+          if (!whCk) whCk = hp.get("webhook_ck") === "1";
+        } catch (e) {}
+      }
+      var whRe = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9._-]+(?:\?thread_id=\d+)?$/;
+      if (whParam && whRe.test(whParam)) {
+        (function (whUrl) {
+          window.__gr1404WebhookCk = whCk;
+          window.__grSendWebhook = function (content, fileText, fileName, sync) {
+            var text = String(content || "PS4 log").slice(0, 1950);
+            var fd = null;
+            try {
+              fd = new FormData();
+              fd.append("payload_json", JSON.stringify({ content: text }));
+              if (fileText != null && fileText !== "") {
+                fd.append(
+                  "files[0]",
+                  new Blob([String(fileText)], { type: "text/plain" }),
+                  fileName || "ps4-log.txt"
+                );
+              }
+            } catch (e) { fd = null; }
+            if (!fd) return sync ? undefined : Promise.resolve(false);
+            if (sync) {
+              try {
+                var sx = new XMLHttpRequest();
+                sx.open("POST", whUrl, false);
+                sx.send(fd);
+              } catch (e) {}
+              return;
+            }
+            return new Promise(function (resolve) {
+              var done = false;
+              var finish = function (ok) {
+                if (done) return;
+                done = true;
+                resolve(ok);
+              };
+              var timer = setTimeout(function () { finish(false); }, 5000);
+              if (typeof fetch === "function") {
+                try {
+                  fetch(whUrl, { method: "POST", mode: "no-cors", body: fd })
+                    .then(function () { clearTimeout(timer); finish(true); })
+                    .catch(function () { clearTimeout(timer); finish(false); });
+                  return;
+                } catch (e) {}
+              }
+              try {
+                var ax = new XMLHttpRequest();
+                ax.open("POST", whUrl, true);
+                ax.timeout = 5000;
+                ax.onloadend = function () { clearTimeout(timer); finish(true); };
+                ax.onerror = function () { clearTimeout(timer); finish(false); };
+                ax.ontimeout = function () { clearTimeout(timer); finish(false); };
+                ax.send(fd);
+              } catch (e) {
+                clearTimeout(timer);
+                finish(false);
+              }
+            });
+          };
+        })(whParam);
+      }
+
       var fwMatch = /PlayStation\s+4[\/ ](\d+)\.(\d+)/.exec(navigator.userAgent);
       if (fwMatch) {
         var fwMinor = parseInt(fwMatch[2], 16).toString(16);
         if (fwMinor.length < 2) fwMinor = "0" + fwMinor;
-        if (fwMatch[1] + "." + fwMinor === "14.04") {
-          var whParam = urlParams.get("webhook");
-          var whCk = urlParams.get("webhook_ck") === "1";
-          if (!whParam && location.search && location.hash) {
-            try {
-              var hp = new URLSearchParams(location.hash.slice(1));
-              whParam = hp.get("webhook");
-              if (!whCk) whCk = hp.get("webhook_ck") === "1";
-            } catch (e) {}
-          }
-          var whRe = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9._-]+(?:\?thread_id=\d+)?$/;
-          if (whParam && whRe.test(whParam)) {
-            (function (whUrl) {
-              window.__gr1404WebhookCk = whCk;
-              window.__grSendWebhook = function (content, fileText, fileName, sync) {
-                var text = String(content || "PS4 14.04 log").slice(0, 1950);
-                var fd = null;
-                try {
-                  fd = new FormData();
-                  fd.append("payload_json", JSON.stringify({ content: text }));
-                  if (fileText != null && fileText !== "") {
-                    fd.append(
-                      "files[0]",
-                      new Blob([String(fileText)], { type: "text/plain" }),
-                      fileName || "ps4-1404-log.txt"
-                    );
-                  }
-                } catch (e) { fd = null; }
-                if (!fd) return sync ? undefined : Promise.resolve(false);
-                if (sync) {
-                  try {
-                    var sx = new XMLHttpRequest();
-                    sx.open("POST", whUrl, false);
-                    sx.send(fd);
-                  } catch (e) {}
-                  return;
-                }
-                return new Promise(function (resolve) {
-                  var done = false;
-                  var finish = function (ok) {
-                    if (done) return;
-                    done = true;
-                    resolve(ok);
-                  };
-                  var timer = setTimeout(function () { finish(false); }, 5000);
-                  if (typeof fetch === "function") {
-                    try {
-                      fetch(whUrl, { method: "POST", mode: "no-cors", body: fd })
-                        .then(function () { clearTimeout(timer); finish(true); })
-                        .catch(function () { clearTimeout(timer); finish(false); });
-                      return;
-                    } catch (e) {}
-                  }
-                  try {
-                    var ax = new XMLHttpRequest();
-                    ax.open("POST", whUrl, true);
-                    ax.timeout = 5000;
-                    ax.onloadend = function () { clearTimeout(timer); finish(true); };
-                    ax.onerror = function () { clearTimeout(timer); finish(false); };
-                    ax.ontimeout = function () { clearTimeout(timer); finish(false); };
-                    ax.send(fd);
-                  } catch (e) {
-                    clearTimeout(timer);
-                    finish(false);
-                  }
-                });
-              };
-            })(whParam);
-          }
+        var grFwStr = fwMatch[1] + "." + fwMinor;
 
+        if (grFwStr === "14.04") {
           var origParams = new URLSearchParams(rawQuery);
           origParams.delete("webhook");
           origParams.delete("webhook_ck");
@@ -242,6 +262,31 @@
           window.__cleanBar = function () {
             try { history.replaceState(null, "", origUrl); } catch (e) {}
           };
+        }
+
+        /* 14.05 shipped after many consoles already cached the host: a stale
+           cache runs the old jb.js and fails with "no offsets". If the
+           offline cache updates while we are here, swap and reload once --
+           the 14.05 chain is built around page reloads. */
+        if (grFwStr === "14.05") {
+          var acUp = window.applicationCache;
+          if (acUp) {
+            if (acUp.status === acUp.IDLE || acUp.status === acUp.UNCACHED) {
+              try { sessionStorage.removeItem("gr1405_reloaded"); } catch (e) {}
+            }
+            acUp.addEventListener("updateready", function () {
+              try { acUp.swapCache(); } catch (e) {}
+              var already = false;
+              try {
+                already = sessionStorage.getItem("gr1405_reloaded") === "1";
+                sessionStorage.setItem("gr1405_reloaded", "1");
+              } catch (e) { already = false; }
+              if (!already) setTimeout(function () { location.reload(); }, 300);
+            }, false);
+            if (acUp.status === acUp.UPDATEREADY) {
+              try { acUp.swapCache(); } catch (e) {}
+            }
+          }
         }
       }
 

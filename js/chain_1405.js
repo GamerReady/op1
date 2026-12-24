@@ -30,6 +30,27 @@
   var finished = false;
   var TERM = { done: false };
   var LOAD_ERR = false;
+  var HAS_WH = typeof window.__grSendWebhook === "function";
+
+  /* Send the log tail to the opt-in Discord webhook (load.html sets
+     window.__grSendWebhook from ?webhook=...). Used for STARTED, each
+     RETRY and the terminal result, so a console we cannot touch still
+     tells us where the chain died. */
+  function whSend(reason, sync) {
+    if (!HAS_WH) return;
+    try {
+      var att = "1";
+      try { att = sessionStorage.getItem("x1408s_try") || "1"; } catch (e) {}
+      var body = lines.join("\n");
+      window.__grSendWebhook(
+        "PS4 14.05 | " + reason + " | attempt=" + att + "\n```\n" +
+          body.slice(-1500).replace(/```/g, "'''") + "\n```",
+        "UA: " + navigator.userAgent + "\n\n" + body,
+        "ps4-1405-" + reason.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".txt",
+        !!sync
+      );
+    } catch (e) {}
+  }
 
   if (SHOW_LOG && document.body) document.body.className = "log";
 
@@ -63,6 +84,7 @@
   function finish(ok) {
     if (finished) return;
     finished = true;
+    whSend(ok ? "OK" : "FAIL", false);
     if (!document.body) return;
     window.jailbreakSuccess = !!ok;
     if (SHOW_LOG) return;
@@ -96,6 +118,7 @@
     }
     if (tag === "X1408S-RETRY") {
       state("retrying...");
+      whSend("RETRY", false);
       var markN = lines.length;
       setTimeout(function () {
         if (!TERM.done && !finished && lines.length === markN) finish(false);
@@ -1816,6 +1839,7 @@ function __go(){ if(__started) return; __started=true; try{ var b=document.getEl
     /* Auto-run: this host starts the chain from load.html -- no ROOT button. */
     setTimeout(function () {
       try {
+        whSend("STARTED", false);
         __go();
       } catch (e) {
         plog("X1408S-ERR", String(e));
