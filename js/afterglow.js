@@ -47,8 +47,11 @@
       bin/patches/1400.bin    afterglow's patchset.bin, unmodified. 641 bytes,
                               15 position-independent kernel text writes,
                               independent of the fault address.
-      bin/goldhen.bin         afterglow's goldhen.bin (297,496 bytes, a raw
-                              "e9" jmp image). GoldHEN, by SiSTRo and the
+      bin/goldhen.bin         GoldHEN v2.4b19.2 (326,584 bytes, a raw "e9"
+                              jmp image). Since cache rev 17 this is the
+                              single universal GoldHEN for every firmware
+                              (the 14.05 build, backward compatible with
+                              older firmware). GoldHEN, by SiSTRo and the
                               GoldHEN team. Firmware is detected at runtime,
                               so the same file is used on every version.
       bin/hen.bin             afterglow's hen.bin (500,448 bytes). ps4-hen

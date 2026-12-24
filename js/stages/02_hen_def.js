@@ -43,13 +43,17 @@
       chunks: 9,
       sha: "15bcd0bb546e2164e2640bcded2fa8835d4f769b5043288c9636bc7ec37210fe",
     },
+    /* v2.4b19.2 (the 14.05 build) since cache rev 17 -- the single
+       universal GoldHEN; every gate below re-measured against its exact
+       bytes (entry/chunks/kexecCall/syscallStub are unchanged from
+       v2.4b19; bytes/sum/tags moved). */
     goldhen: {
-      url: "bin/goldhen_1404.bin",
-      bytes: 324984,
+      url: "bin/goldhen.bin",
+      bytes: 326584,
       entry: 0x16ab,
       chunks: 5,
-      sum: 0x26387a2,
-      sha: "7d5985ae6ffd22d66f2a25dd56d0ce3212f87fdd4e67bd7d309401bba2991870",
+      sum: 0x264d125,
+      sha: "490516bbc1fae8faffd3c7b923041dba15e6838829d3339592fc71348e773142",
     },
   };
 
@@ -105,8 +109,8 @@
         sum:         (sum === prof.sum),
         kexecCall:   at(b, 0x16cd, [0xbf,0x0b,0x00,0x00,0x00,0x31,0xc0,0xe8,0xca,0x01,0x00,0x00]),
         syscallStub: at(b, 0x18a3, [0x48,0x31,0xc0,0x49,0x89,0xca,0x0f,0x05,0xc3]),
-        goldTag:     (findB(b, A("[GoldHEN]")) === 0x4f263),
-        alreadyTag:  (findB(b, A("GoldHEN is already loaded!")) === 0x4f373),
+        goldTag:     (findB(b, A("[GoldHEN]")) === 0x4f8a3),
+        alreadyTag:  (findB(b, A("GoldHEN is already loaded!")) === 0x4f9b3),
         noHen:       (findB(b, A("[HEN]")) < 0)
       };
     } else {

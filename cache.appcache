@@ -1,5 +1,5 @@
 CACHE MANIFEST
-# 9.00-9.60 psfree + i18n (rev 16: 14.05 success detection actually works)
+# 9.00-9.60 psfree + i18n (rev 17: one universal GoldHEN + HEN for 14.05, lighter cache)
 
 ./
 index.html
@@ -30,11 +30,8 @@ js/rpc_worker.js
 js/rpc_worker_1405.js
 bin/hen.bin
 bin/hen_1404.bin
+bin/hen_1405.bin
 bin/goldhen.bin
-bin/goldhen_1402.bin
-bin/goldhen_1404.bin
-bin/goldhen_1405.bin
-bin/goldhen_9xx.bin
 bin/hen_legacy.bin
 bin/patches/1001.bin
 bin/patches/1100.bin
