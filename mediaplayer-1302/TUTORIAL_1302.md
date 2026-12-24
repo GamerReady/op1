@@ -81,16 +81,47 @@ console. Watch the listener window, not the TV.
 | Nothing connects (file "plays" or crashes) | The hijack didn't land — likely the heap spray base guess (0x100000000) is wrong on 13.02 | Run the sweep (below) |
 | Nothing, and stage 0 crashed | The bug exists but the gadget-free dispatch doesn't fire on 13.02 | Tell us — we need the original gadget chain with real 13.02 becore.elf offsets |
 
-### The sweep (only if the plain diag got no callback)
+### The big-sled pack — if the plain diag got no callback
 
-```
-python3 gen_mkv_1302.py sweep --ip 192.168.1.50 --count 32
-python3 listener_1302.py --port 9091
-```
-This writes 32 MKVs into `sweep_diag/`, each trying a different heap spray
-base. Copy them to the USB **one at a time**, play each, watch the listener.
-When it prints a HIT line, the file name contains the winning base — use that
-value in all later commands as `--base 0x...`.
+**Honest note first:** the old small-blob sweep tested one *byte-exact*
+address per file, which in practice was nearly impossible to hit — that's
+why it felt endless. The sled mode fixes the engineering instead of the
+grind: each file sprays ~150 MB of heap with a **self-locating jmp-sled**,
+so the jump just has to land *somewhere* inside the sprayed region — each
+play tests a ~150 MB **range**, and the whole pack is **3 files, max 3
+plays**. One guess per play is fundamental to this bug, but now every guess
+counts.
+
+1. Generate the pack (each file carries the diag shellcode that calls your
+   listener):
+   ```
+   python3 gen_mkv_1302.py sled --ip 192.168.1.50 --pack
+   ```
+   This writes `sled_pack/1.mkv`, `2.mkv`, `3.mkv` (~150 MB each — make
+   sure the stick has ~500 MB free).
+2. Copy **all three** to the root of the USB stick at once (no file swapping
+   between plays), keep the listener running, and play `1.mkv`, then
+   `2.mkv`, then `3.mkv`.
+3. Outcomes:
+   - **The listener prints a HIT line** — the console executed our code
+     through the sled. The file's `--xx` value (printed next to each file)
+     is the one that works; use it for stage 2:
+     ```
+     python3 gen_mkv_1302.py sled --ip 192.168.1.50 --stage 2 --xx 0x00FF   <- use the HIT file's xx
+     ```
+   - **All three crash Media Player but no callback** — either the player
+     rejects huge CodecPrivate elements, or the heap lands outside the
+     ~3.7–4.4 GB band the pack covers. Tell us exactly what you saw; the
+     next step is a wider `--xx` range or smaller blobs with a finer G grid.
+   - **All three behave completely normally** (no crash, no callback) — the
+     dispatch never fired with huge files; tell us, we go back to the small-
+     blob layout.
+   - Optional extra signal: `python3 gen_mkv_1302.py sled --probe` builds a
+     no-IP crash-probe file with int3 traps at the blob ends — if even THAT
+     plays normally, the OOB dispatch isn't firing with big blobs at all.
+
+(The old fine-grained `sweep` command still exists, but see the honest note
+above — it is a long shot.)
 
 ---
 

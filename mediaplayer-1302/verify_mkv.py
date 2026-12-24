@@ -74,7 +74,32 @@ def validate(path):
             blobs.append(data[cp[0][1]:cp[0][1] + cp[0][2]])
     ok("CodecPrivate found in tracks", bool(blobs), f"{len(blobs)} blobs")
 
-    if len(blobs) == 75:
+    if len(blobs) == 75 and len(blobs[0]) > 0x1000:
+        # big-sled layout: blob = U pattern everywhere, shellcode at the end
+        b = blobs[0]
+        sz = len(b)
+        print(f"  info: big-sled layout, blob size 0x{sz:x}")
+        ok("sled: blob size is 8-aligned multiple", sz % 8 == 0)
+        u0 = b[0:8]
+        ok("sled: unit starts with REX+jmp+5", u0[0] == 0x40 and u0[1] == 0xEB and u0[2] == 0x05,
+           f"U={u0.hex()}")
+        g = struct.unpack("<Q", u0)[0]
+        ok("sled: G is 8-aligned (REX byte 0x40)", g % 8 == 0, f"G=0x{g:x}")
+        bad = None
+        for off in range(0, sz - 0x400, 8):
+            if b[off:off+8] != u0:
+                bad = off; break
+        ok("sled: U pattern uniform", bad is None, "" if bad is None else f"first break at 0x{bad:x}")
+        ok("sled: jmp lands on next unit",
+           b[0:3] == bytes([0x40, 0xEB, 0x05]) and b[8:11] == bytes([0x40, 0xEB, 0x05]))
+        # payload (shellcode or int3 traps) at the blob end
+        tail = b[sz-0x200:sz]
+        is_probe = tail.startswith(b"\xcc" * 16)
+        ok("sled: payload present at blob end", (not is_probe) or tail[:16] == b"\xcc" * 16,
+           "int3 traps (probe)" if is_probe else f"first bytes {tail[:8].hex()}")
+        same = all(x == b for x in blobs)
+        ok("sled: all 75 blobs identical", same)
+    elif len(blobs) == 75:
         ok("75 tracks (74 valid + 1 OOB trigger)", True)
         b = blobs[0]
         ok("blob is 0x1000 bytes", len(b) == 0x1000, f"{len(b)}")

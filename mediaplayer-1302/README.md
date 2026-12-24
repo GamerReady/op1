@@ -19,7 +19,7 @@ tests, where every stage tells you something definite even if it "fails".
 | Jailbreak struct writes (ucred/fdt offsets) | **PROVEN** — the sandbox-escape sequence in `js/afterglow.js`, hardware-verified on 14.00/14.02; 13.00/13.02/13.04/13.50/13.52 in this repo's offset table share the same prison0/rootvnode layout, so the struct layout is stable across 13.x |
 | The media-player OOB bug itself (75 A_VORBIS tracks) | **PROVEN on 14.04 only** — the original research repo crashed/exploited a 14.04 console this way; nobody has verified 13.02 yet → **Stage 0 tests this, needs no offsets** |
 | Code execution without any becore.elf offsets | **UNKNOWN** — the kit's "direct" dispatch variant needs no gadget offsets at all; whether the dispatch is a clean call-through on 13.02 → **Stage 1 tests this** |
-| Heap spray base (where the blob lands) | **UNKNOWN on 13.02** — 0x100000000 is the 14.04 researched value; PS4 userland heap layout is usually firmware-stable → **Stage 1 sweep tests this** |
+| Heap spray base (where the blob lands) | **UNKNOWN on 13.02** — 0x100000000 is the 14.04 researched value; PS4 userland heap layout is usually firmware-stable → **Stage 1 sled pack tests this**: a self-locating jmp-sled over ~150 MB of sprayed heap per file, so the jump only has to land *somewhere* in the region — 3 files cover the plausible range instead of a byte-exact sweep |
 | The afterglow UAF bug (apm clone free) in the 13.02 kernel | **UNKNOWN — afterglow is documented for 14.00/14.02 only** → **Stage 2 is explicitly an experiment** |
 
 So the ladder is: **Stage 0** (no setup, no PC needed) → **Stage 1** (proves
@@ -59,7 +59,7 @@ you asked, and because that door is genuinely worth testing.
 |---|---|
 | `TUTORIAL_1302.md` | **Start here.** Step-by-step walkthrough + outcome tables |
 | `offsets_1302.py` | Every 13.02 constant used, with provenance (proven / unknown) |
-| `gen_mkv_1302.py` | MKV generator — `stage0`, `diag`, `sweep`, `final`, and `auto` commands (`auto` = detect IP + generate + listen, one command, Termux-friendly) |
+| `gen_mkv_1302.py` | MKV generator — `stage0`, `diag`, `sled`, `sweep`, `final`, and `auto` commands (`auto` = detect IP + generate + listen, one command, Termux-friendly; `sled` = range-based spray, ~150 MB of coverage per file) |
 | `shellcode_1302.py` | The x86-64 shellcode builders (stage-1 diag + stage-2 experiment) |
 | `listener_1302.py` | PC-side TCP listener that prints the console's reports |
 | `test_stage0_crashprobe.mkv` | Pre-generated stage-0 crash probe (no PC setup needed) |
