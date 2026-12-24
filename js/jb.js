@@ -190,6 +190,14 @@ let allDone = false,
         await import("./chain_psfree.js");
         return;
       }
+      /* 14.05: scamsploited's self-contained chain (js/chain_1405.js).
+         Like psfree above, it carries its own userland/kernel stage and
+         payload, so it runs instead of this file's chain. GoldHEN only. */
+      if (psfreeNum === 1405) {
+        mark("CHAIN-1405", "fw=" + key + " -> js/chain_1405.js (scamsploited)");
+        await import("./chain_1405.js");
+        return;
+      }
       state("no offsets for this firmware", "bad");
       return;
     }
