@@ -24,7 +24,7 @@ it will be done.
 package), by the GoldHEN team, redistributed unmodified -- since cache
 rev 17 it is the single universal GoldHEN for every firmware.
 
-`bin/hen_1405.bin` is ps4-hen pre-release-main-190 from
+`bin/hen.bin` (formerly `bin/hen_1405.bin`) is ps4-hen pre-release-main-190 from
 https://github.com/Scene-Collective/ps4-hen/releases (502,656 bytes,
 sha256 32f97d7ae665975a082a683dc97a9ed2aeb95241d1a18a90eaca19953cb6bceb).
 Release 190 is exactly one commit, "Add 14.05 support" (2026-12-17,
@@ -32,5 +32,6 @@ d37f82ca). The binary was fetched from a public rehost and verified by
 its exact published asset size and by the 14.05-only kernel offsets that
 commit adds (the fself hook 0x644b06 is present in this build and absent
 from releases 183/189). ps4-hen is the work of the Scene-Collective
-contributors; redistributed unmodified. HEN may restart SceShellUI right
-after launch, which kills this page -- normal for HEN on PS4.
+contributors; redistributed unmodified. Since cache rev 18 it is the
+single HEN for every firmware, not only 14.05. HEN may restart SceShellUI
+right after launch, which kills this page -- normal for HEN on PS4.

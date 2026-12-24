@@ -6,7 +6,7 @@
    AGPL -- see js/psfree/NOTICE.md): a classic script with one entry point,
    doJailBreak(), which reads sessionStorage "payload_path" and, after the
    kernel is patched, loads that payload. Advertised in index.html:
-   9.00, 9.03, 9.04, 9.50, 9.51, 9.60 (goldhen.bin / hen_legacy.bin).
+   9.00, 9.03, 9.04, 9.50, 9.51, 9.60 (goldhen.bin / hen.bin).
    7.00-8.52 run the same chain via ?force=1 (unadvertised). */
 
 (function () {
@@ -92,10 +92,12 @@
   if (fwNum >= 900) {
     /* since cache rev 17 the one universal GoldHEN (v2.4b19.2) -- the
        old 9.xx-specific build was deleted; b19.2 is backward compatible
-       with older firmware and detects the firmware at runtime. */
-    payloadFile = wantGoldhen ? "bin/goldhen.bin" : "bin/hen_legacy.bin";
+       with older firmware and detects the firmware at runtime. Same for
+       HEN since rev 18: bin/hen.bin is ps4-hen r190 ("Add 14.05
+       support"), multi-firmware 4.74-14.05, replacing hen_legacy.bin. */
+    payloadFile = wantGoldhen ? "bin/goldhen.bin" : "bin/hen.bin";
   } else {
-    payloadFile = "bin/hen_legacy.bin";
+    payloadFile = "bin/hen.bin";
   }
   try {
     sessionStorage.removeItem("binloader");

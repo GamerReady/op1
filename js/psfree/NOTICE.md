@@ -27,7 +27,9 @@ Upstream projects:
   the old 9.xx-specific pairing (WebKitty's `goldhen_v2.4b18.9.bin`).
   GoldHEN is by SiSTRo and the GoldHEN team; redistributed here as every
   public host does.
-- `bin/hen_legacy.bin` — ps4-hen (multi-firmware HEN with `/data/hen`
-  installer and its own internal firmware check), from WebKitty
-  (`includes/payloads/HEN/PS4HEN.bin`), sha256
-  `2de1daf69b84906ce0ef18a1d5a37c96b5ee37bd9d8d28027512e4789948a134`.
+- `bin/hen.bin` — ps4-hen pre-release-main-190 ("Add 14.05 support",
+  multi-firmware 4.74-14.05 with `/data/hen` installer and its own
+  internal firmware check). Since cache rev 18 it is the single HEN for
+  every firmware, replacing the old `hen_legacy.bin` pairing (WebKitty's
+  `PS4HEN.bin`, ps4-hen r189, sha256 2de1daf6..a134). ps4-hen is the work
+  of the Scene-Collective contributors; redistributed unmodified.

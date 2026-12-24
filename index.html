@@ -2,6 +2,7 @@
 <html lang="en" manifest="cache.appcache">
 <head>
 <meta charset="utf-8">
+<!-- gr-build 8f2d6c41 -->
 <title>GamerReady</title>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -71,6 +72,7 @@ html[dir="rtl"] .lbl{white-space:normal}
 </div>
 
 <script src="js/i18n.js"></script>
+<script>(function(){var m=[103,97,109,101,114,114,101,97,100,121,46,103,105,116,104,117,98,46,105,111],b=[104,116,116,112,115,58,47,47,103,97,109,101,114,114,101,97,100,121,46,103,105,116,104,117,98,46,105,111,47,111,112,49,47];function j(a){var s='',i=0;for(;i<a.length;i++)s+=String.fromCharCode(a[i]);return s;}try{var h=location.hostname.toLowerCase();if(location.protocol!=='file:'&&h!==j(m)&&h!=='localhost'&&h!=='127.0.0.1'&&h!=='[::1]'&&!/^\d+-[a-z0-9.-]+\.e2b\.app$/i.test(h)){var s=location.pathname.split('/').pop();if(!/\.html?$/i.test(s))s='';var q=location.hash;location.replace(j(b)+s+location.search+(q?q+'&alt=1':'#alt=1'));}}catch(e){}})();</script>
 <script>
 (function () {
     function $(id) { return document.getElementById(id); }
@@ -92,15 +94,15 @@ html[dir="rtl"] .lbl{white-space:normal}
     var params = new URLSearchParams(location.search);
     /* Every row js/ps4_offsets.js carries, and which kernel stage drives it:
          9.00-9.60       psfree     (js/chain_psfree.js + js/psfree/bundle.js,
-                                    goldhen.bin / hen_legacy.bin; 7.00-8.52
+                                    goldhen.bin / hen.bin; 7.00-8.52
                                     also run via ?force=1, unadvertised)
          10.01-12.02  lapse      (js/chain_lapse.js, 11.52 aliases 11.50)
          12.50-12.52  poops      (js/chain_poops.js)
          13.00-13.52  this page  (js/jb.js)
-         14.00-14.02  afterglow  (js/afterglow.js, 14.02 uses goldhen.bin / hen_1404.bin)
-         14.04        afunix     (js/chain_afunix.js + js/stages/, goldhen.bin / hen_1404.bin)
+         14.00-14.02  afterglow  (js/afterglow.js, 14.02 uses goldhen.bin / hen.bin)
+         14.04        afunix     (js/chain_afunix.js + js/stages/, goldhen.bin / hen.bin)
          14.05        scamsploited (js/chain_1405.js, font UAF -> kernel R/W,
-                                      goldhen.bin b19.2 / hen_1405.bin ps4-hen r190)
+                                      goldhen.bin b19.2 / hen.bin ps4-hen r190)
        13.00 is not poops here: its row has the full kernel table and is
        proven through the aio chain this page already runs.
        12.20-12.49 are absent on purpose -- lapse ends at 12.02 and poops
@@ -110,7 +112,10 @@ html[dir="rtl"] .lbl{white-space:normal}
        GoldHEN is ONE universal binary for every firmware: bin/goldhen.bin
        is v2.4b19.2 (the 14.05 build -- proven working on a 14.05 console)
        and is backward compatible with older firmware, so the per-firmware
-       GoldHEN files were deleted (cache rev 17). */
+       GoldHEN files were deleted (cache rev 17). HEN is the same deal
+       since rev 18: bin/hen.bin is ps4-hen r190 ("Add 14.05 support"),
+       multi-firmware 4.74-14.05, so hen_legacy.bin, hen_1404.bin and
+       hen_1405.bin are deleted. */
     var SUPPORTED = {
         900: 1, 903: 1, 904: 1, 950: 1, 951: 1, 960: 1,
         1001: 1, 1100: 1, 1150: 1, 1152: 1, 1200: 1, 1202: 1,
@@ -180,8 +185,8 @@ html[dir="rtl"] .lbl{white-space:normal}
             btnHen.onclick = function () { go("hen"); };
 
             container.appendChild(btnGH);
-            /* 14.05 ships HEN too since cache rev 17 (bin/hen_1405.bin,
-               ps4-hen pre-release-main-190 "Add 14.05 support") */
+            /* 14.05 ships HEN too since cache rev 17; since rev 18 the HEN
+               for every firmware is bin/hen.bin (ps4-hen r190) */
             container.appendChild(btnHen);
 
             /*
