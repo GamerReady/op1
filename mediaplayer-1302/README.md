@@ -59,16 +59,17 @@ you asked, and because that door is genuinely worth testing.
 |---|---|
 | `TUTORIAL_1302.md` | **Start here.** Step-by-step walkthrough + outcome tables |
 | `offsets_1302.py` | Every 13.02 constant used, with provenance (proven / unknown) |
-| `gen_mkv_1302.py` | MKV generator — `stage0`, `diag`, `sweep`, `final` commands |
+| `gen_mkv_1302.py` | MKV generator — `stage0`, `diag`, `sweep`, `final`, and `auto` commands (`auto` = detect IP + generate + listen, one command, Termux-friendly) |
 | `shellcode_1302.py` | The x86-64 shellcode builders (stage-1 diag + stage-2 experiment) |
 | `listener_1302.py` | PC-side TCP listener that prints the console's reports |
 | `test_stage0_crashprobe.mkv` | Pre-generated stage-0 crash probe (no PC setup needed) |
 | `test_stage0_control.mkv` | Pre-generated stage-0 control file (must behave normally) |
 | `verify_shellcode.py` / `verify_mkv.py` | Verification tools used to check this kit (run them yourself) |
 
-You need: your 13.02 console, a FAT32 USB stick, a PC with Python 3 on the same
-network, and for stage 2 the two payload files already in this repo
-(`bin/hen.bin` and `bin/patches/1302.bin`).
+You need: your 13.02 console, a FAT32 USB stick, and a device with Python 3 on
+the same network — a PC, **or an Android phone with Termux** (see the
+tutorial). For stage 2 you also need the two payload files already in this
+repo (`bin/hen.bin` and `bin/patches/1302.bin`).
 
 ---
 

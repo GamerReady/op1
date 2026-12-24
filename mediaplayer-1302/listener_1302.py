@@ -38,16 +38,20 @@ MAGIC_DIAG = 0x3332504d31303332
 def ts():
     return datetime.datetime.now().strftime("%H:%M:%S")
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=9091)
-    args = ap.parse_args()
+def main(port=None):
+    """port=None: parse --port from the command line (standalone use).
+    port=int: listen on that port directly (used by gen_mkv_1302.py auto)."""
+    if port is None:
+        ap = argparse.ArgumentParser()
+        ap.add_argument("--port", type=int, default=9091)
+        args = ap.parse_args()
+        port = args.port
 
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    srv.bind(("0.0.0.0", args.port))
+    srv.bind(("0.0.0.0", port))
     srv.listen(1)
-    print(f"[{ts()}] listener on 0.0.0.0:{args.port} -- play the test MKV now")
+    print(f"[{ts()}] listener on 0.0.0.0:{port} -- play the test MKV now")
     print(f"[{ts()}] (Ctrl-C to stop)")
     print()
 

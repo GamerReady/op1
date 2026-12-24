@@ -22,9 +22,16 @@ in this folder.**
 3. Play **`test_stage0_control.mkv`** first.
 4. Then play **`test_stage0_crashprobe.mkv`**.
 
+**What "crashes" looks like on the console:** the PS4 normally shows a dialog
+— *"An error has occurred in the following application."* (often with code
+**CE-34878-0**) — and closes Media Player. You dismiss it with the
+controller's **OK (X/O)** button. **That error IS the success signal for
+this stage — it is expected, not a problem.** (If instead the whole console
+freezes, hold the power button ~7 seconds to restart it; that is rare.)
+
 | Result | Meaning | What to do |
 |---|---|---|
-| Control plays/does nothing, **crashprobe crashes or closes Media Player** | **The out-of-bounds bug exists in the 13.02 Media Player** | Go to STAGE 1 |
+| Control plays/does nothing, **crashprobe crashes or closes Media Player** (the CE-style error dialog appears) | **The out-of-bounds bug exists in the 13.02 Media Player** | Go to STAGE 1 |
 | Control plays/does nothing, crashprobe also behaves normally | No bug through this route on 13.02 — the media-player door is closed on your firmware | **Stop.** That is the definitive answer to your question |
 | Control file ALSO crashes | Something is wrong with the stick/format, not the exploit | Reformat FAT32, recopy, retry |
 
@@ -37,6 +44,14 @@ in this folder.**
 This is the real "is my console reachable through the media player" test.
 The MKV's shellcode simply connects to your PC and reports — no kernel, no
 files, nothing persistent.
+
+**Easiest way — one command does steps 1-3 for you:**
+```
+python3 gen_mkv_1302.py auto
+```
+It detects this device's LAN IP automatically (works in Termux too),
+generates the file, and starts the listener in the same window. If you
+prefer doing it manually:
 
 1. Find your PC's LAN IP (Windows: `ipconfig`, Linux: `ip addr`, macOS:
    `ifconfig`) — something like `192.168.1.50`.
@@ -53,6 +68,12 @@ files, nothing persistent.
    ```
 4. Copy `test_stage1_diag.mkv` to the root of the USB stick, plug in, play it
    in Media Player.
+
+**IMPORTANT — do NOT wait for a crash in this stage.** Unlike stage 0, the
+crash is NOT the signal here. The signal is the **listener printing the
+`MP132` line**. After sending its report the app may crash, close, or appear
+to do nothing — all of those are fine; the report has already left the
+console. Watch the listener window, not the TV.
 
 | Listener output | Meaning | What to do |
 |---|---|---|
@@ -108,6 +129,41 @@ If nothing at all appears, the file didn't trigger — go back and re-check
 Stage 1.
 
 ---
+
+## No PC at all? Do everything from an Android phone with Termux
+
+The whole kit is plain Python 3 with no extra packages, so it runs on a phone:
+
+1. Install **Termux** from **F-Droid** (the Play Store version is outdated).
+2. In Termux:
+   ```
+   pkg install python
+   ```
+3. Get this folder onto the phone — download it from the site, or in Termux:
+   ```
+   pkg install git
+   git clone https://github.com/GamerReady/op1.git
+   cd op1/mediaplayer-1302
+   ```
+4. **Easiest network setup: use the phone's hotspot.** Turn on the phone's
+   Wi-Fi hotspot and connect the PS4 to it. The phone is then the entire
+   network, the auto-detected IP is correct by construction, and no home
+   router is involved. (Home Wi-Fi works too, as long as the phone and the
+   PS4 are on the same network.)
+5. One command does everything — detect the phone's IP, generate the file,
+   run the listener:
+   ```
+   python3 gen_mkv_1302.py auto
+   ```
+6. **Getting the .mkv onto the USB stick:** use a **USB-OTG adapter** (or a
+   USB-C flash drive) and copy `test_stage1_diag.mkv` to the stick's root
+   with any file manager. If your phone has no OTG support, generate the file
+   on the phone and move it to the stick with any PC once — the file is just
+   a file.
+7. Run stages 1 and 2 exactly as described above, with the Termux window as
+   your listener screen. Keep Termux running in the foreground (Android may
+   kill background apps); `termux-wake-lock` helps if you installed
+   `termux-api`.
 
 ## What to send back
 
