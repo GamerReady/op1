@@ -1,5 +1,5 @@
 CACHE MANIFEST
-# 9.00-9.60 psfree + i18n (rev 14: 14.05 race crash fix + loud failures + progress webhooks)
+# 9.00-9.60 psfree + i18n (rev 15: lighter log mode, rpc labels, self-identifying webhook logs)
 
 ./
 index.html
