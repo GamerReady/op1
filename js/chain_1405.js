@@ -1824,6 +1824,7 @@ function run(){
 var __started=false;
 function __go(){ if(__started) return; __started=true; try{ var b=document.getElementById("b"); b.className="off"; b.disabled=true; }catch(e){} setTimeout(run,0); }
 /* auto-run: host has no ROOT button -- see the end of this file. */
+  try { window.__go = __go; } catch (eGo) {}
 
 
   } catch (eLoad) {
@@ -1840,7 +1841,7 @@ function __go(){ if(__started) return; __started=true; try{ var b=document.getEl
     setTimeout(function () {
       try {
         whSend("STARTED", false);
-        __go();
+        (window.__go || __go)();
       } catch (e) {
         plog("X1408S-ERR", String(e));
         finish(false);
