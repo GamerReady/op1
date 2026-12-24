@@ -1,5 +1,5 @@
 CACHE MANIFEST
-# 9.00-9.60 psfree + i18n (rev 11: 14.05 scamsploited chain)
+# 9.00-9.60 psfree + i18n (rev 12: webhook logs on all fws, 14.05 stale-cache reload)
 
 ./
 index.html
