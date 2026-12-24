@@ -37,7 +37,14 @@
      so log mode is as light as plain mode);
    - rig RPC failures are logged as X1408S-RPCERR at the source, uncaught
      window errors as X1408S-JSERR, and every webhook attachment carries a
-     TYPE line so pasted logs are self-identifying. */
+     TYPE line so pasted logs are self-identifying;
+   - success detection: upstream's X1408S-DONE is dead code (the success path
+     returns without logging it -- proved by executing the control flow), so
+     a successful GoldHEN launch never showed the success screen and on this
+     host even turned into a false FAIL 120s later. The DONE signal now fires
+     at the true end of the payload-delivery path (after the pgR -> p29r -> mr
+     exec chain completes), and if that chain did not complete the page fails
+     loudly with X1408S-NOWIN instead of claiming success. */
 
 (function () {
   var params = new URLSearchParams(location.search || location.hash.slice(1));
@@ -1872,6 +1879,16 @@ function run(){
                                   try{ window.__hold=[keep,pool,dv,srcView]; }catch(e){}
                                   var __hb=0;
                                   setInterval(function(){ __hb++; try{ ; }catch(e){} }, 1000);
+                                  /* port fix: upstream's X1408S-DONE line (below the qgs gate) is
+                                     unreachable dead code -- executing the actual control flow proves
+                                     the success path returns without ever logging it, so a successful
+                                     GoldHEN launch used to end in a silent spinner (and, on this host,
+                                     a false "Failed" 120s later). The payload-exec chain
+                                     (pgR -> p29r -> mr) completing is the real "GoldHEN launched"
+                                     signal: mr is only assigned when every gate above passed and
+                                     the final exec stub ran. */
+                                  if(typeof mr!=="undefined"){ plog("X1408S-DONE","ok"); }
+                                  else { plog("X1408S-NOWIN","payload exec did not complete (mr unset)"); }
                                   ;
                                   ;
                                 } else {
