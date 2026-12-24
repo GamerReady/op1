@@ -54,13 +54,17 @@
                               older firmware). GoldHEN, by SiSTRo and the
                               GoldHEN team. Firmware is detected at runtime,
                               so the same file is used on every version.
-      bin/hen.bin             afterglow's hen.bin (500,448 bytes). ps4-hen
-                              pre-release-main-182, carrying the
-                              sceSblPfsSetKeys fix for 14.00 that upstream
-                              lacks (see afterglow's README: unpatched, every
-                              app launch freezes the console). Resolves its
-                              own offsets per firmware, so it is not
-                              14.00-only either.
+      bin/hen.bin             ps4-hen pre-release-main-190 (502,656 bytes,
+                              "Add 14.05 support"). Since cache rev 18 this
+                              is the single HEN for every firmware (4.74-
+                              14.05). CAVEAT kept from afterglow's history:
+                              the old hen.bin here was r182 carrying a local
+                              sceSblPfsSetKeys fix because unpatched ps4-hen
+                              froze 14.00 consoles on every app launch;
+                              upstream grew official 14.0x support between
+                              r182 and r190, but if a 14.00-14.02 console
+                              ever freezes on app launch after HEN, this is
+                              the file to look at.
     js/jb.js hands both paths in; this module never guesses a path.
 */
 

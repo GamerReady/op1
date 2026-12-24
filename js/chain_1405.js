@@ -10,7 +10,7 @@
    payload loader), so like chain_psfree.js it runs instead of the jb.js
    chain: hand-off from js/jb.js at the !off bail. Since cache rev 17 both
    payloads run here, chosen by ?payload=hen (index.html's HEN button):
-   GoldHEN (bin/goldhen.bin, b19.2) or HEN (bin/hen_1405.bin, ps4-hen
+   GoldHEN (bin/goldhen.bin, b19.2) or HEN (bin/hen.bin, ps4-hen
    pre-release-main-190, the "Add 14.05 support" build). The injection
    itself is payload-agnostic (the original package shipped GoldHEN only).
    Note: HEN may restart SceShellUI right after launch -- normal for HEN
@@ -22,7 +22,7 @@
    - auto-run on load (this host has no ROOT button); the chain's own
      sessionStorage "x1408s_try" retry-reload (up to 5 attempts) is kept;
    - asset paths are host-relative: fonts/f1405.ttf, js/rpc_worker_1405.js,
-     bin/goldhen.bin or bin/hen_1405.bin (the original used root-absolute
+     bin/goldhen.bin or bin/hen.bin (the original used root-absolute
      paths);
    - the /result sendBeacon and the original page chrome are not ported;
    - the vendored code runs inside try/catch with a pre-armed watchdog, so
@@ -65,7 +65,7 @@
   var HAS_WH = typeof window.__grSendWebhook === "function";
   var PAYLOAD_KIND = (params.get("payload") === "hen"
     || window.selectedPayload === "hen") ? "hen" : "goldhen";
-  var PAYLOAD_URL = PAYLOAD_KIND === "hen" ? "bin/hen_1405.bin" : "bin/goldhen.bin";
+  var PAYLOAD_URL = PAYLOAD_KIND === "hen" ? "bin/hen.bin" : "bin/goldhen.bin";
   window.__gr1405Payload = PAYLOAD_KIND;
   var lastActivity = Date.now();
 
