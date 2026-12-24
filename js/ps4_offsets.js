@@ -34,11 +34,16 @@ export const REQUIRED_KEYS = [
    ps4-hen resolves its offsets the same way. That is why these are plain
    names and not one file per version -- there used to be four of these plus
    a duplicate GoldHEN, and the extra ~0.85 MB bought nothing.
+   Since cache rev 17 there is also only ONE GoldHEN binary:
+   bin/goldhen.bin is v2.4b19.2 (the 14.05 build -- proven working on a
+   14.05 console) and is backward compatible with older firmware, so the
+   per-firmware GoldHEN files (goldhen_9xx.bin, goldhen_1402/1404/1405.bin)
+   are deleted; the *_BIN names stay so jb.js does not change.
 
    js/jb.js and js/afterglow.js both take their paths from here. */
 export const GOLDHEN_BIN = "bin/goldhen.bin";
-export const GOLDHEN_1402_BIN = "bin/goldhen_1402.bin";
-export const GOLDHEN_1404_BIN = "bin/goldhen_1404.bin";
+export const GOLDHEN_1402_BIN = "bin/goldhen.bin";
+export const GOLDHEN_1404_BIN = "bin/goldhen.bin";
 export const HEN_BIN = "bin/hen.bin";
 export const HEN_1404_BIN = "bin/hen_1404.bin";
 
@@ -580,7 +585,7 @@ PS4["14.02"] = Object.assign({}, PS4["14.00"], {
   fw_status:
     "state=14.02 webkit=inherited-from-14.00 (checked at runtime) " +
     "kernel=afterglow-apm-UAF (js/afterglow.js: 14.02 tables from mansoor0x/sps) " +
-    "kpatch=1402.bin payload=goldhen_1402.bin|hen_1404.bin bug=apm",
+    "kpatch=1402.bin payload=goldhen.bin|hen_1404.bin bug=apm",
   kpatch: "1402.bin",
   payload: undefined,
 });
@@ -597,7 +602,7 @@ PS4["14.04"] = {
     "state=14.04-hen (saudid0s/1404hen) shares=14.00-userland " +
     "webkit=byte-identical-to-13.50/14.00/14.02 " +
     "kernel=afunix+01_fire_bh (js/chain_afunix.js + js/stages/) " +
-    "payload=goldhen_1404.bin|hen_1404.bin",
+    "payload=goldhen.bin|hen_1404.bin",
   wk_expm1_builtin: 0x2586880,
   wk_JSFunction_m_function: 0x28,
   wk_POP_RDI_RET: 0x5c480,
