@@ -265,31 +265,6 @@
             try { history.replaceState(null, "", origUrl); } catch (e) {}
           };
         }
-
-        /* 14.05 shipped after many consoles already cached the host: a stale
-           cache runs the old jb.js and fails with "no offsets". If the
-           offline cache updates while we are here, swap and reload once --
-           the 14.05 chain is built around page reloads. */
-        if (grFwStr === "14.05") {
-          var acUp = window.applicationCache;
-          if (acUp) {
-            if (acUp.status === acUp.IDLE || acUp.status === acUp.UNCACHED) {
-              try { sessionStorage.removeItem("gr1405_reloaded"); } catch (e) {}
-            }
-            acUp.addEventListener("updateready", function () {
-              try { acUp.swapCache(); } catch (e) {}
-              var already = false;
-              try {
-                already = sessionStorage.getItem("gr1405_reloaded") === "1";
-                sessionStorage.setItem("gr1405_reloaded", "1");
-              } catch (e) { already = false; }
-              if (!already) setTimeout(function () { location.reload(); }, 300);
-            }, false);
-            if (acUp.status === acUp.UPDATEREADY) {
-              try { acUp.swapCache(); } catch (e) {}
-            }
-          }
-        }
       }
 
       function loaderError() {
@@ -308,6 +283,53 @@
         }
       }
     </script>
-    <script type="module" src="./js/jb.js" onerror="loaderError()"></script>
+    <script>
+      /* Stale-cache gate. On a console that cached this host earlier, the
+         offline cache can still hold OLD jb.js / chain files. For 14.04 and
+         14.05, wait for the cache check to settle before jb.js starts: if a
+         newer cache is ready, swap and reload ONCE (guarded) so the new files
+         run. Other firmwares start immediately, as before. */
+      (function () {
+        var fw = window.grFwStr || "";
+        var gated = fw === "14.04" || fw === "14.05";
+        var started = false;
+        function startJb() {
+          if (started) return;
+          started = true;
+          var s = document.createElement("script");
+          s.type = "module";
+          s.src = "./js/jb.js";
+          s.onerror = function () {
+            if (typeof loaderError === "function") loaderError();
+          };
+          document.body.appendChild(s);
+        }
+        var ac = window.applicationCache;
+        if (!gated || !ac || ac.status === ac.UNCACHED) { startJb(); return; }
+        var settled = false;
+        function settle(newCacheReady) {
+          if (settled) return;
+          settled = true;
+          if (newCacheReady) {
+            var swapped = false;
+            try { swapped = sessionStorage.getItem("gr_cache_swap") === "1"; } catch (e) {}
+            try { ac.swapCache(); } catch (e) {}
+            if (!swapped) {
+              try { sessionStorage.setItem("gr_cache_swap", "1"); } catch (e) {}
+              location.reload();
+              return;
+            }
+          }
+          try { sessionStorage.removeItem("gr_cache_swap"); } catch (e) {}
+          startJb();
+        }
+        ac.addEventListener("updateready", function () { settle(true); }, false);
+        ["noupdate", "cached", "obsolete", "error"].forEach(function (n) {
+          ac.addEventListener(n, function () { settle(false); }, false);
+        });
+        if (ac.status === ac.UPDATEREADY) { settle(true); return; }
+        setTimeout(function () { settle(ac.status === ac.UPDATEREADY); }, 10000);
+      })();
+    </script>
   </body>
 </html>
