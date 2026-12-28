@@ -50,7 +50,12 @@
       #success-check svg polyline {
         stroke-dasharray: 50;
         stroke-dashoffset: 50;
-        animation: drawCheck 0.35s ease 0.3s forwards;
+        /* No delay: the checkmark must draw from the first frame, like the
+           circle pop and the label. A 0.3s delay here (same teardown bug as
+           the label) left a hollow green circle -- the circle popped in but
+           the checkmark had not started drawing when the payload launch
+           torn down the WebProcess. */
+        animation: drawCheck 0.35s ease both;
       }
       #success-label {
         font-size: 22px;
@@ -58,14 +63,22 @@
         letter-spacing: .15em;
         text-transform: uppercase;
         color: #0f0;
-        animation: fadeUp 0.4s ease 0.2s both;
+        /* No animation delay: the label must fade up from the very first
+           frame, in lockstep with the logo. wobkot finishes in ~2s and the
+           payload launch tears down the WebProcess right after the success
+           screen paints; a delay here (was 0.2s) let the logo pop in while
+           the letters were still invisible, and the teardown came before
+           they could fade up -- "logo shows, green letters don't". On reload
+           (already jailbroken, no teardown) the delay completed and the
+           letters appeared, which masked the bug. */
+        animation: fadeUp 0.4s ease both;
       }
       #success-sub {
         font-size: 11px;
         letter-spacing: .2em;
         text-transform: uppercase;
         color: #555;
-        animation: fadeUp 0.4s ease 0.35s both;
+        animation: fadeUp 0.4s ease 0.1s both;
       }
       @keyframes popIn {
         0%   { transform: scale(0); opacity: 0; }
