@@ -219,7 +219,13 @@ function host() {
   return STATE.ctx;
 }
 
-function say(fmt) { host().mark("AG", fmt); }
+/* Every line carries the milliseconds since the stage started. The console
+   is the only place this is measured, so the number belongs in the log and
+   not in a developer's guess. */
+const T_START = Date.now();
+function say(fmt) {
+  host().mark("AG", "[" + (Date.now() - T_START) + "ms] " + fmt);
+}
 
 /* The three files this stage needs, as the loader names them. bin/ is this
    repo's layout; the defaults are the same paths, so a host that says
@@ -920,6 +926,20 @@ function pinCore() {
 /* Fetch a file once. Both loaders are handed the bytes, so deciding the
    format does not cost a second request. */
 async function fetchBytes(url, tag) {
+  /* The host asks for the enabler and the patch set before the exploit
+     starts -- there is no reason to wait for a live kernel and an idle
+     network stack. If the bytes are on their way, wait for those. */
+  const c = host();
+  const pre = c.prefetched && c.prefetched.get ? c.prefetched.get(url) : null;
+  if (pre) {
+    try {
+      const b = await pre;
+      if (b && b.length) {
+        say("[" + tag + "] " + url + " " + b.length + " bytes -- fetched during the exploit");
+        return b;
+      }
+    } catch (e) { /* fall through to a normal fetch */ }
+  }
   try {
     const r = await fetch(url);
     if (!r.ok) { say("[" + tag + "] " + url + " HTTP " + r.status); return null; }
@@ -956,11 +976,7 @@ async function runPatchSet(room) {
     say("[g] [0] patch set skipped on request -- the payload installs its own");
     return true;
   }
-  let pset = null;
-  try {
-    const r2 = await fetch(patchSetUrl());
-    if (r2.ok) pset = new Uint8Array(await r2.arrayBuffer());
-  } catch (e) {}
+  const pset = await fetchBytes(patchSetUrl(), "p");
   if (!pset || !pset.length) {
     say("[g] no patch set for firmware " + FW_KEY
         + " -- GoldHEN will not be started without it");
@@ -1704,10 +1720,17 @@ async function attempt(ctx, opts) {
   /* the free and the refill have to happen on one core, or they land in
      different per cpu buckets and the hole is never refilled */
   const pin = pinCore();
-  if (pin.ok && new URLSearchParams(location.search || location.hash.slice(1)).get("rtprio") === "1") {
+  /* Realtime priority. Off unless it is asked for: the window is measured
+     in microseconds and a thread that can be descheduled in the middle of
+     it loses the hole, but the priority is the host's call, not this
+     stage's. ?rtprio=1 asks for it from the address bar, opts.rtprio asks
+     for it from the host. */
+  const rpWant = new URLSearchParams(location.search || location.hash.slice(1)).get("rtprio");
+  const rpOn = opts && opts.rtprio === true ? true : opts && opts.rtprio === false ? false : rpWant === "1";
+  if (pin.ok && rpOn) {
     let rp;
     try { rp = setRtprio(0x100); } catch (e) { rp = "threw:" + (e && e.message ? e.message : e); }
-    say("  rtprio opt-in (?rtprio=1): rv=" + rp
+    say("  rtprio: rv=" + rp
       + (rp === 0 ? " realtime 0x100" : " refused -- continuing unchanged"));
   }
   if (!pin.ok) {
@@ -2188,6 +2211,9 @@ async function attempt(ctx, opts) {
   }
   say("done -- jailbroken, rwx open, syscall 11 is a kexec gate"
       + (iface.payload ? ", enabler running" : ""));
+  /* the host wants to know when the payload is actually running, not
+     when this function returned */
+  try { if (typeof host().onPayload === "function") host().onPayload(iface.payload ? "payload" : "kernel"); } catch (e) {}
   return iface;
 }
 

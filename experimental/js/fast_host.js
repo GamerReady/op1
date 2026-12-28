@@ -1,36 +1,33 @@
 /* fast_host.js -- the experimental host.
 
-   This is a SEPARATE host, kept in experimental/ on purpose: js/jb.js and
-   everything it loads stay exactly as they are, so the two can be run on
-   the same console and compared. Nothing here is wired into the
-   production page.
+   A SECOND host, kept in experimental/ on purpose: index.html, load.html
+   and js/ are the production ones and stay as they are, so the two can be
+   run on the same console and compared.
 
-   What it changes, and why:
+   The production files already carry the fast methods (the files the run
+   needs are fetched while the exploit works, the 14.05 payload read does
+   not block, every stage is timed). What is left to try is the SETTINGS,
+   and those are what this host turns on:
 
-     1. The files the run needs are asked for FIRST. The enabler and the
-        patch set are fetched by the production host only after the kernel
-        is open; the 14.05 chain fetches its font and its payload with a
-        blocking read in the middle of the heap groom. Here the fetch
-        starts before the exploit does, so the bytes are already in memory
-        by the time they are wanted. Same URLs, same bytes.
+     - realtime priority for the 14.00/14.02 kernel stage, on instead of
+       behind ?rtprio=1;
+     - one attempt instead of four for that stage: a miss used to cost
+       the whole stage again, four times over;
+     - the timing page, with the time to jailbroken spelled out.
 
-     2. Realtime priority is on by default for the 14.00/14.02 kernel
-        stage, and that stage takes one attempt instead of four. A miss
-        used to cost the whole stage again, four times over.
-
-     3. Every stage is timed, and the times are on the page. The console
-        is the only place these numbers exist, so they are printed, not
-        guessed at.
-
-   Rows this host does not accelerate (14.04 and everything older) are
-   handed to the production host unchanged, so the experimental page is
-   still a full host and not a half one. */
+   The page lives one level down, so the assets are one level up:
+   window.__grAssetBase says so to the chain, which is otherwise the
+   production chain, unchanged. */
 
 import { establishPrimitive } from "../../js/core.js";
 import { installWindowP } from "../../js/mem.js";
 import { int64 } from "../../js/int64.js";
 import { offsetsFor } from "../../js/ps4_offsets.js";
-import { prefetchAll, prefetchReport } from "./prefetch.js";
+
+/* The chain asks for fonts/f1405.ttf, bin/goldhen.bin and
+   js/rpc_worker_1405.js relative to the document. This page is at
+   /experimental/, so those are one level up. */
+window.__grAssetBase = "../";
 
 const T0 = Date.now();
 const params = new URLSearchParams(location.search || location.hash.slice(1));
@@ -40,12 +37,6 @@ const stateEl = document.getElementById("hstate");
 const timingEl = document.getElementById("timing");
 const lines = [];
 let drawPending = false;
-
-/* The page lives one level down, so every asset path needs one level up.
-   The URLs are otherwise the same as the production ones. */
-function asset(path) {
-  return "../" + String(path).replace(/^\.?\//, "");
-}
 
 function mark(tag, detail) {
   const line = tag + (detail == null || detail === "" ? "" : "  " + detail);
@@ -86,6 +77,21 @@ function phase(name, ms) {
   mark("TIME", name + " " + Math.round(ms) + " ms");
 }
 
+/* The number the user came for: how long it took from the page to a
+   jailbroken console with the payload running. */
+let jailbreakMs = null;
+function jailbroken(what) {
+  jailbreakMs = Date.now() - T0;
+  const line = "JAILBROKEN in " + jailbreakMs + " ms (" + what + ")";
+  mark("TOTAL", line);
+  state(line);
+  try {
+    const n = document.getElementById("done");
+    if (n) n.textContent = line;
+  } catch (e) {}
+  phase("jailbroken", jailbreakMs);
+}
+
 const JSVALUE_UNDEFINED = new int64(0x0a, 0xfffffff7);
 const keepAlive = [];
 /* The Math.expm1 dispatch is pointed at the pivot gadget while the stage
@@ -104,47 +110,37 @@ async function main() {
   }
 
   const wantH = params.get("payload") === "hen";
-  const payloadUrl = asset(wantH ? "bin/hen.bin" : "bin/goldhen.bin");
+  const payloadUrl = "../" + (wantH ? "bin/hen.bin" : "bin/goldhen.bin");
   /* The production page always arrives with ?payload= set (its picker
      sends it); this page is typed by hand, so GoldHEN is the default and
      ?payload=hen still picks HEN. */
   const qp = new URLSearchParams(params);
   if (!qp.get("payload")) qp.set("payload", "goldhen");
-  const patchUrl = asset(
-    "bin/patches/" + ((off && off.kpatch) || key.replace(".", "") + ".bin"),
-  );
-
-  /* The fetch goes out first. Everything below is work that does not
-     need the bytes, so the two overlap instead of following each
-     other. */
-  prefetchAll([payloadUrl, patchUrl]);
-  if (key === "14.05") prefetchAll([asset("fonts/f1405.ttf")]);
 
   if (key === "14.05") {
     /* The 14.05 chain is a classic script that runs the whole thing
        itself (own userland stage, own kernel stage, own payload loader),
-       exactly as js/jb.js hands off to it. This copy is the fast one. */
-    state("running the 14.05 fast chain...");
+       exactly as js/jb.js hands off to it. This is the production chain;
+       what is fast about it is in the chain, not here. */
+    state("running the 14.05 chain...");
+    window.__gr1405Done = function (chainMs) {
+      jailbroken("GoldHEN" + (chainMs != null ? ", chain " + chainMs + " ms" : ""));
+    };
     const t = Date.now();
     await new Promise((res) => {
       const sc = document.createElement("script");
-      sc.src = "./js/chain_1405_fast.js";
+      sc.src = "../js/chain_1405.js";
       sc.onload = res;
       sc.onerror = res;
       (document.body || document.documentElement).appendChild(sc);
     });
     phase("14.05 chain (script load)", Date.now() - t);
-    /* the chain runs on its own clock (it starts itself 50 ms after it is
-       parsed and can reload the page for a second attempt), so the report
-       waits for it rather than claiming the run is over */
     await waitForChain();
-    report();
     return;
   }
 
   if (key === "14.00" || key === "14.02") {
-    await runFastAfterglow(key, off, payloadUrl, patchUrl);
-    report();
+    await runFastAfterglow(key, off, payloadUrl, qp);
     return;
   }
 
@@ -155,7 +151,6 @@ async function main() {
   const t = Date.now();
   await import("../../js/jb.js");
   phase("production host", Date.now() - t);
-  report();
 }
 
 /* Wait until the 14.05 chain says how it went. It sets the body class to
@@ -178,21 +173,39 @@ function waitForChain() {
         mark("TIME", "14.05 chain still running after 300 s");
         res();
       }
-    }, 500);
+    }, 250);
   });
-}
-
-function report() {
-  const rows = prefetchReport();
-  for (const r of rows) {
-    mark("PREFETCH", r.url + " " + r.size + " bytes in " + r.ms + " ms");
-  }
-  phase("total", Date.now() - T0);
 }
 
 /* --------------------------------------- 14.00 / 14.02: fast afterglow */
 
-async function runFastAfterglow(fwKey, off, payloadUrl, patchUrl) {
+async function runFastAfterglow(fwKey, off, payloadUrl, qp) {
+  /* The enabler and the patch set are wanted exactly once, and nothing
+     has to happen before they can be asked for: ask for them now, while
+     the exploit is still working. */
+  const patchUrl =
+    "../bin/patches/" + ((off && off.kpatch) || fwKey.replace(".", "") + ".bin");
+  const preload = new Map();
+  for (const u of [payloadUrl, patchUrl]) {
+    preload.set(
+      u,
+      Promise.race([
+        (async () => {
+          try {
+            const r = await fetch(u);
+            if (!r.ok) return null;
+            return new Uint8Array(await r.arrayBuffer());
+          } catch (e) {
+            return null;
+          }
+        })(),
+        /* a request that never answers must not hold the stage hostage */
+        new Promise((res) => setTimeout(() => res(null), 15000)),
+      ]),
+    );
+  }
+  mark("PRELOAD", [payloadUrl, patchUrl].join(", "));
+
   state("running the primitive...");
   let t = Date.now();
   const carrier = await establishPrimitive({
@@ -440,12 +453,12 @@ async function runFastAfterglow(fwKey, off, payloadUrl, patchUrl) {
   }
   phase("rop bridge", Date.now() - t);
 
-  /* ---- the kernel stage ---- */
+  /* ---- the kernel stage: the production one, with the fast settings ---- */
   state("running the kernel stage...");
   t = Date.now();
   let iface = null;
   try {
-    const ag = await import("./afterglow_fast.js");
+    const ag = await import("../../js/afterglow.js");
     iface = await ag.runAfterglow(
       {
         p: p,
@@ -472,10 +485,19 @@ async function runFastAfterglow(fwKey, off, payloadUrl, patchUrl) {
           goldhen: payloadUrl,
           hen: payloadUrl,
         },
+
+        /* the bytes asked for before the exploit started */
+        prefetched: preload,
+
+        /* the host wants to know when the payload is running */
+        onPayload: (what) =>
+          jailbroken(what === "payload" ? "GoldHEN" : "kernel open, no payload"),
       },
       {
-        /* one attempt by default: a second attempt re-reads the kernel base
-           and re-fires the whole window */
+        /* realtime priority ON, and one attempt: a second attempt
+           re-reads the kernel base and re-fires the whole window, so a run
+           that missed pays the whole stage again */
+        rtprio: true,
         tries: params.get("tries") ? parseInt(params.get("tries"), 10) : 1,
       },
     );

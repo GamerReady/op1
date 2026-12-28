@@ -16,6 +16,25 @@ const lines = [];
 let passCount = 0,
   failCount = 0;
 const params = new URLSearchParams(location.search || location.hash.slice(1));
+
+/* The clock the whole run is measured against. The console is the only
+   place these numbers exist, so they are printed: the time from the
+   first line of this file to the moment the payload is actually running
+   is the number that says how fast this host is. */
+const RUN_T0 = Date.now();
+function reportTotal(what) {
+  const ms = Date.now() - RUN_T0;
+  mark("TOTAL", what + " in " + ms + " ms");
+  try { state(what + " in " + ms + " ms"); } catch (e) {}
+  try { if (typeof window.__grTotal === "function") window.__grTotal(ms, what); } catch (e) {}
+}
+/* The 14.05 chain runs as its own script and says when the payload is
+   running; the afterglow stage says the same through onPayload. */
+window.__gr1405Done = function (chainMs) {
+  reportTotal(
+    "payload running" + (chainMs != null ? " (chain " + chainMs + " ms)" : ""),
+  );
+};
 const STOP_BEFORE_DOUBLE = params.get("stop") === "beforedouble";
 const QUIET_1404 =
   typeof window.__gr1404Query === "string" &&
@@ -288,6 +307,42 @@ let allDone = false,
        actually uses, so the log does not lie. */
     const afterglowPatch =
       "bin/patches/" + (off.kpatch || fwKey.replace(".", "") + ".bin");
+    /* The enabler and the patch set are wanted exactly once, and nothing
+       has to happen before they can be asked for. Ask for them NOW, while
+       the exploit is still working, instead of after the kernel is open
+       and the network stack is sitting idle. The stage uses these bytes
+       when it gets there. */
+    const PRELOAD = new Map();
+    if (ownKernelStage) {
+      const wantPayload = (params.get("payload") || "").toLowerCase();
+      const wantUrl =
+        wantPayload === "hen"
+          ? fwNum === 1402
+            ? HEN_1404_BIN
+            : HEN_BIN
+          : wantPayload === "goldhen"
+            ? fwNum === 1402
+              ? GOLDHEN_1402_BIN
+              : GOLDHEN_BIN
+            : null;
+      const urls = wantUrl ? [wantUrl, afterglowPatch] : [afterglowPatch];
+      for (const u of urls) {
+        PRELOAD.set(
+          u,
+          (async () => {
+            try {
+              const r = await fetch(u);
+              if (!r.ok) return null;
+              return new Uint8Array(await r.arrayBuffer());
+            } catch (e) {
+              return null;
+            }
+          })(),
+        );
+      }
+      mark("PRELOAD", urls.join(", "));
+    }
+
     const KPATCH_FILE = ownKernelStage
       ? afterglowPatch + " (afterglow)"
       : stageRow === "afunix"
@@ -832,6 +887,13 @@ let allDone = false,
 
           /* this repo's files: patch set and enablers for the detected firmware */
           patchSet: afterglowPatch,
+
+          /* the bytes asked for before the exploit started */
+          prefetched: PRELOAD,
+
+          /* the host wants to know when the payload is running */
+          onPayload: (what) =>
+            reportTotal(what === "payload" ? "payload running" : "kernel open"),
           enablers: {
             goldhen: fwNum === 1402 ? GOLDHEN_1402_BIN : GOLDHEN_BIN,
             hen: fwNum === 1402 ? HEN_1404_BIN : HEN_BIN,
