@@ -75,6 +75,7 @@ const S = {
   getuid: 24, kqueue: 362, kevent: 363, mmap: 477, thr_self: 432,
   getpid: 20, sysctl: 202, cpuset_getaffinity: 487,
   cpuset_setaffinity: 488, dynlib_get_list: 592, dynlib_get_info: 593,
+  rtprio_thread: 466,
 };
 
 /* offsets into the kernel image, one table per firmware */
@@ -858,6 +859,18 @@ function findLib(name) {
    and the refill land in different per cpu buckets -- the hole is filled by
    somebody else and the pivot takes its stack pointer from a stranger. So ask
    first, then pin to the lowest core actually allowed. */
+/* Opt-in only (?rtprio=1): raise the current thread to realtime priority
+   (RTP_PRIO_REALTIME, prio 0x100) after the pin, so the scheduler does not
+   preempt the free/refill pair. The stock wobkot host does this before its
+   race; it is NOT measured on this chain, so it stays off by default. Non-fatal:
+   a refusal is logged and the attempt continues unchanged. */
+function setRtprio(value) {
+  const buf = alloc(4);
+  buf.u8[0] = 2; buf.u8[1] = 0;                   /* type = RTP_PRIO_REALTIME */
+  buf.u8[2] = value & 0xff; buf.u8[3] = (value >> 8) & 0xff;
+  return sc(S.rtprio_thread, 1, 0, buf.at).i32;   /* RTP_SET, current thread */
+}
+
 function pinCore() {
   const mask = alloc(16);
   mask.u8.fill(0);
@@ -1691,6 +1704,12 @@ async function attempt(ctx, opts) {
   /* the free and the refill have to happen on one core, or they land in
      different per cpu buckets and the hole is never refilled */
   const pin = pinCore();
+  if (pin.ok && new URLSearchParams(location.search || location.hash.slice(1)).get("rtprio") === "1") {
+    let rp;
+    try { rp = setRtprio(0x100); } catch (e) { rp = "threw:" + (e && e.message ? e.message : e); }
+    say("  rtprio opt-in (?rtprio=1): rv=" + rp
+      + (rp === 0 ? " realtime 0x100" : " refused -- continuing unchanged"));
+  }
   if (!pin.ok) {
     say("  cpu pin failed (" + pin.note + ") -- refusing to go on.");
     say("  Unpinned, the free and the refill land in different per cpu buckets,");

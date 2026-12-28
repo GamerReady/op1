@@ -42,17 +42,19 @@
       sum: 0x1645344,
       sha: "32f97d7ae665975a082a683dc97a9ed2aeb95241d1a18a90eaca19953cb6bceb",
     },
-    /* v2.4b19.2 (the 14.05 build) since cache rev 17 -- the single
-       universal GoldHEN; every gate below re-measured against its exact
-       bytes (entry/chunks/kexecCall/syscallStub are unchanged from
-       v2.4b19; bytes/sum/tags moved). */
+    /* The universal GoldHEN the maintainer uploaded (cache rev 20): 326,808 B,
+       sha256 5c7b538a..17cd. Re-measured against its exact bytes: entry,
+       chunks, kexecCall and syscallStub are unchanged; the file grew by 0xE0
+       bytes before the two tag strings, so their offsets moved by 0xE0.
+       (The rev 17-19 build was 326,584 B, sha 490516bb..3142; its gates are
+       superseded -- that file no longer ships.) */
     goldhen: {
       url: "bin/goldhen.bin",
-      bytes: 326584,
+      bytes: 326808,
       entry: 0x16ab,
       chunks: 5,
-      sum: 0x264d125,
-      sha: "490516bbc1fae8faffd3c7b923041dba15e6838829d3339592fc71348e773142",
+      sum: 0x2659988,
+      sha: "5c7b538a208b511785b803f37e285a403fbc2995f71a67ea7cea9b0c95f417cd",
     },
   };
 
@@ -108,8 +110,8 @@
         sum:         (sum === prof.sum),
         kexecCall:   at(b, 0x16cd, [0xbf,0x0b,0x00,0x00,0x00,0x31,0xc0,0xe8,0xca,0x01,0x00,0x00]),
         syscallStub: at(b, 0x18a3, [0x48,0x31,0xc0,0x49,0x89,0xca,0x0f,0x05,0xc3]),
-        goldTag:     (findB(b, A("[GoldHEN]")) === 0x4f8a3),
-        alreadyTag:  (findB(b, A("GoldHEN is already loaded!")) === 0x4f9b3),
+        goldTag:     (findB(b, A("[GoldHEN]")) === 0x4f983),
+        alreadyTag:  (findB(b, A("GoldHEN is already loaded!")) === 0x4fa93),
         noHen:       (findB(b, A("[HEN]")) < 0)
       };
     } else {
