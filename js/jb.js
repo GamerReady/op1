@@ -193,19 +193,35 @@ let allDone = false,
   try {
     const { key, off } = offsetsFor(navigator.userAgent);
     mark("FW", key || "(not a PS4 UA)");
+    /* wobkot (KAR0218) is ONE self-contained, faster exploit covering the
+       entire 9.00-14.02 range: its own userland ARW+ROP, its own apm-UAF
+       kernel stage, its own jailbreak and payload launch. It does not
+       borrow this file's primitive, so two heap grooms never share a
+       process. Hand off to it here, before any offset-table dispatch, so
+       that 9.00-9.60 (psfree), 10.01-12.02 (lapse), 12.50-12.52 (poops),
+       13.00-13.52 (the aio chain below) and 14.00-14.02 (afterglow) all
+       run the one faster build. wobkot has no offsets below 9.00, so
+       7.00-8.52 stay on legacy psfree; 14.04 (afunix) and 14.05
+       (scamsploited) are above wobkot's gate and keep their own chains. */
+    const wobkotNum = key ? parseInt(key.replace(".", ""), 10) : 0;
+    if (wobkotNum >= 900 && wobkotNum <= 1402) {
+      mark("WOBKOT", "fw=" + key + " -> js/wobkot/chain_wobkot.js (wobkot, 9.00-14.02)");
+      handedOff = true;
+      await import("./wobkot/chain_wobkot.js");
+      return;
+    }
     if (!off) {
-      /* 7.00-9.60: psfree-lapse (js/chain_psfree.js + js/psfree/bundle.js).
-         offsetsFor has no rows for these -- the psfree bundle carries its
-         own per-firmware offsets and embedded kpatch. 9.00-9.60 are
-         advertised in index.html; 7.00-8.52 run via ?force=1 only. */
-      const PSFREE_FW = {
+      /* 7.00-9.60: no offset row here. 9.00-9.60 are handled by the wobkot
+         gate above. wobkot has no offsets below 9.00, so 7.00-8.52 stay on
+         the legacy psfree-lapse chain
+         (js/chain_psfree.js + js/psfree/bundle.js, ?force=1 only). */
+      const PSFREE_LEGACY = {
         700: 1, 701: 1, 702: 1, 750: 1, 751: 1, 755: 1,
         800: 1, 801: 1, 803: 1, 850: 1, 852: 1,
-        900: 1, 903: 1, 904: 1, 950: 1, 951: 1, 960: 1,
       };
       const psfreeNum = key ? parseInt(key.replace(".", ""), 10) : 0;
-      if (PSFREE_FW[psfreeNum]) {
-        mark("PSFREE", "fw=" + key + " -> js/chain_psfree.js (psfree+lapse)");
+      if (PSFREE_LEGACY[psfreeNum]) {
+        mark("PSFREE", "fw=" + key + " -> js/chain_psfree.js (psfree+lapse, legacy)");
         handedOff = true;
         await import("./chain_psfree.js");
         return;
@@ -234,10 +250,12 @@ let allDone = false,
     }
     const fwKey = key || "unknown";
 
-    /* 14.00 is the one row that carries no kernel RVAs. The aio/lapse chain
-       this file drives stops at 13.52; above it the kernel stage belongs to
-       afterglow (js/afterglow.js). `own_kernel_stage` marks that row, and
-       everything up to the ROP call is the same work either way. */
+    /* 14.00/14.02 are the rows that carry no kernel RVAs and carried their
+       own kernel stage. That stage was afterglow (js/afterglow.js), now
+       deleted: both firmwares route to wobkot at the top of this function
+       (the 9.00-14.02 gate) and never reach here. `own_kernel_stage` still
+       marks the rows, and the preload/log strings below still read it, but
+       the late afterglow handoff that used to live further down is gone. */
     const ownKernelStage = off.own_kernel_stage === true;
 
     /* Below 13.00 the rows carry WebKit gadgets and syscall stubs but not the
@@ -837,93 +855,13 @@ let allDone = false,
       return a.hi === 0 && a.low === 0 ? -1 : p.read4(a) | 0;
     }
 
-    /* ---- rows that bring their own kernel stage (14.00) ------------------
-       Everything above -- the WebKit primitive, the two module bases and the
-       syscall stubs -- is all afterglow asks of a host, and all of it is
-       already here. So hand it over at exactly the point where this file
-       would have started reading the kernel, and stop: two exploits must
-       never run against one kernel. The row is the only thing that decides
-       this, so ?payload still means "which enabler" rather than "run the old
-       chain" on this firmware.
-
-       14.00 is not a 14.00-only bug. The apm use-after-free afterglow
-       drives is the same class as the aio one below, so a console that ends
-       up supporting a newer row later needs its own row here, not a switch. */
-    if (ownKernelStage) {
-      mark(
-        "STAGE",
-        "fw=" +
-          fwKey +
-          " kernel stage=afterglow -- the aio chain below stops at 13.52",
-      );
-      state("running the kernel stage...", "warn");
-      let iface = null;
-      try {
-        const ag = await import("./afterglow.js");
-        iface = await ag.runAfterglow({
-          /* the primitive */
-          p: p,
-          keepAlive: keepAlive,
-
-          /* WebKit: syscall-by-number, a buffer's address, errno */
-          stubAddr: stubAddr,
-          callAddr: callAddr,
-          bufAddr: bufAddr,
-          errno: errno,
-          webkitBase: webkitBase,
-          libkernelBase: libkernelBase,
-
-          /* ROP: the same two the spray below uses, so a 126 socket window
-             costs five entries here and not 126 */
-          prepareMany: prepareMany,
-          runPrepared: runPrepared,
-
-          /* what this page already has */
-          params: params,
-          mark: markQuiet,
-          state: state,
-          off: off,
-          fw: fwKey,
-
-          /* this repo's files: patch set and enablers for the detected firmware */
-          patchSet: afterglowPatch,
-
-          /* the bytes asked for before the exploit started */
-          prefetched: PRELOAD,
-
-          /* the host wants to know when the payload is running */
-          onPayload: (what) =>
-            reportTotal(what === "payload" ? "payload running" : "kernel open"),
-          enablers: {
-            goldhen: fwNum === 1402 ? GOLDHEN_1402_BIN : GOLDHEN_BIN,
-            hen: fwNum === 1402 ? HEN_1404_BIN : HEN_BIN,
-          },
-        });
-      } catch (agErr) {
-        mark(
-          "AG-THREW",
-          (agErr && agErr.message) || String(agErr),
-        );
-      }
-      payloadRunning = !!(iface && iface.payload);
-      allDone = true;
-      mark(
-        "AG-VERDICT",
-        "fw=" +
-          fwKey +
-          " kernel=" +
-          (iface ? "open" : "NOT open") +
-          " jailbroken=" +
-          (iface ? 1 : 0) +
-          " payload_running=" +
-          (payloadRunning ? 1 : 0) +
-          " devs_held=" +
-          (iface && iface.devs ? iface.devs.length : 0) +
-          " defused=" +
-          (iface && iface.defused ? 1 : 0),
-      );
-      return;
-    }
+    /* ---- rows that bring their own kernel stage (14.00/14.02) ----------
+       Both of these firmwares route to wobkot at the top of this function
+       (the 9.00-14.02 gate) and never reach here, so the old late afterglow
+       handoff that used to live in this spot is gone. wobkot is
+       self-contained and must not share a process with this file's heap
+       groom, so the handoff happens before establishPrimitive, not after.
+       The aio chain below is what still runs for 13.00-13.52. */
     const pid = sc(SYS.getpid).i32;
     check(
       "chain-reaches-kernel",
