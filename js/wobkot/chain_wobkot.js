@@ -170,12 +170,26 @@
   };
 
   /* The payload-thread line wobkot's kernel.js emits when load_bin() has
-     created the GoldHEN/HEN thread. That is the "payload running" moment. */
+     created the GoldHEN/HEN thread. That is the "payload running" moment:
+     the exploit has fully succeeded.
+
+     IMPORTANT: show the success screen here, not after the runner resolves.
+     load_bin() finishes with fn.pthread_join(...) on the payload thread, and
+     that thread runs a persistent loop that never exits, so pthread_join
+     blocks forever. kernel_main() therefore never returns, the runner never
+     resolves, and a finish() that waited for the resolve would never run --
+     the success screen would never paint (it was invisible once wobkot hit
+     ~2s, because the payload was up and tearing things down before the
+     verdict could fire). "Created bin thread" fires just before the join,
+     so setting body.done here paints the screen while the page is still
+     alive. finish() is guarded, so the resolve-based call later is a safe
+     no-op fallback for any payload that does return from the join. */
   var origInfo = globalThis.logger.info;
   globalThis.logger.info = function (m) {
     origInfo.call(this, m);
     if (/Created bin thread/i.test(String(m))) {
       try { globalThis.__wobkotOnPayload(); } catch (e) {}
+      try { finish(true); } catch (e) {}
     }
   };
 
