@@ -1,5 +1,5 @@
 CACHE MANIFEST
-# 9.00-9.60 psfree + i18n (rev 20: 14.05 uses cache-listed URLs only (offline cache); 14.04/14.05 stale-cache gate; 12.00 no false reboot; rev 19: new goldhen.bin + LAN-connect fix; rev 18: universal HEN + fork redirect)
+# 9.00-9.60 psfree + i18n (rev 21: 14.04 GoldHEN gates re-measured for the new goldhen.bin; rev 20: 14.05 cache-listed URLs, 14.04/14.05 stale-cache gate, 12.00 no false reboot; rev 19: new goldhen.bin + LAN-connect fix; rev 18: universal HEN + fork redirect)
 
 ./
 index.html
