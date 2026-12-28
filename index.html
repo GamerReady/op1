@@ -93,22 +93,23 @@ html[dir="rtl"] .lbl{white-space:normal}
 
     var params = new URLSearchParams(location.search);
     /* Every row js/ps4_offsets.js carries, and which kernel stage drives it:
-         9.00-9.60       psfree     (js/chain_psfree.js + js/psfree/bundle.js,
-                                    goldhen.bin / hen.bin; 7.00-8.52
-                                    also run via ?force=1, unadvertised)
-         10.01-12.02  lapse      (js/chain_lapse.js, 11.52 aliases 11.50)
-         12.50-12.52  poops      (js/chain_poops.js)
-         13.00-13.52  this page  (js/jb.js)
-         14.00-14.02  afterglow  (js/afterglow.js, 14.02 uses goldhen.bin / hen.bin)
+         9.00-14.02     wobkot     (js/wobkot/chain_wobkot.js, KAR0218's
+                                    unified afterglow: own userland ARW+ROP,
+                                    own apm-UAF kernel stage, own jailbreak;
+                                    goldhen.bin / hen.bin. One gate at the
+                                    top of js/jb.js routes the entire range
+                                    here, replacing psfree (9.x), lapse
+                                    (10.x-12.02), poops (12.5x), the aio
+                                    chain (13.x) and afterglow (14.00-14.02).
+                                    7.00-8.52 stay on legacy psfree via
+                                    ?force=1, unadvertised)
          14.04        afunix     (js/chain_afunix.js + js/stages/, goldhen.bin / hen.bin)
          14.05        scamsploited (js/chain_1405.js, font UAF -> kernel R/W,
                                       goldhen.bin b19.2 / hen.bin ps4-hen r190)
-       13.00 is not poops here: its row has the full kernel table and is
-       proven through the aio chain this page already runs.
-       12.20-12.49 are absent on purpose -- lapse ends at 12.02 and poops
-       starts at 12.50, so nothing drives them.
-       9.61-10.00 are absent on purpose -- psfree-lapse ends at 9.60 and
-       lapse starts at 10.01, so nothing drives them.
+       wobkot has offset tables for majors 9-14 and its gate covers
+       everything up to 14.02; 14.04/14.05 are above its gate and keep
+       their own chains. 12.20-12.49 and 9.61-10.00 are absent on
+       purpose -- no working bug drives them.
        GoldHEN is ONE universal binary for every firmware: bin/goldhen.bin
        is v2.4b19.2 (the 14.05 build -- proven working on a 14.05 console)
        and is backward compatible with older firmware, so the per-firmware
