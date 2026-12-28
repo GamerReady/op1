@@ -666,15 +666,13 @@ async function kernel_main() {
   if (fn.setuid.invoke(0) === -1) {
     jailbreak();
 
-    notify('Jailbroken !!');
-
     await post_jailbreak();
   }
 
   logger.info('===END===');
 }
 //#endregion
-//#region Structs
+//#region
 const cpuset = new Struct('cpuset', [
   { type: 'Uint64', name: 'bits0' },
   { type: 'Uint64', name: 'bits1' },
