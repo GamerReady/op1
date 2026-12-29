@@ -202,7 +202,7 @@ let allDone = false,
        13.00-13.52 (the aio chain below) and 14.00-14.02 (afterglow) all
        run the one faster build. wobkot has no offsets below 9.00, so
        7.00-8.52 stay on legacy psfree; 14.04 (afunix) and 14.05
-       (scamsploited) are above wobkot's gate and keep their own chains. */
+       (exlpo/WebKitty) are above wobkot's gate and keep their own chains. */
     const wobkotNum = key ? parseInt(key.replace(".", ""), 10) : 0;
     if (wobkotNum >= 900 && wobkotNum <= 1402) {
       mark("WOBKOT", "fw=" + key + " -> js/wobkot/chain_wobkot.js (wobkot, 9.00-14.02)");
@@ -226,15 +226,15 @@ let allDone = false,
         await import("./chain_psfree.js");
         return;
       }
-      /* 14.05: scamsploited's self-contained chain (js/chain_1405.js).
+      /* 14.05: WebKitty exlpo's self-contained chain (js/chain_1405.js).
          Like psfree above, it carries its own userland/kernel stage and
-         payload, so it runs instead of this file's chain. GoldHEN only.
+         payload, so it runs instead of this file's chain. GoldHEN or HEN.
          Loaded as a CLASSIC script, not import(): import() parses the file
          as a strict ES module, but this chain was written as a sloppy-mode
          classic script (its own page loaded it that way) -- block-level
          function declarations and loose assignments depend on that. */
       if (psfreeNum === 1405) {
-        mark("CHAIN-1405", "fw=" + key + " -> js/chain_1405.js (scamsploited)");
+        mark("CHAIN-1405", "fw=" + key + " -> js/chain_1405.js (exlpo/WebKitty)");
         handedOff = true;
         await new Promise(function (res) {
           var sc = document.createElement("script");
