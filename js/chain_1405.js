@@ -680,8 +680,24 @@ function run(){
               var ch=[bse+0xf7adn,a0,bse+0xbe855n,a1,bse+0x181b00n,a2,bse+0x13e4bn,a3,bse+0x1761991n,a4,bse+0x2ec83n,stub,bse+0x82n,bse+0x181b00n,SCR,bse+0x4826c9n,bse+0x13e4bn];
               putChain(ch); return trig(pg);
             }
+            /* port fix (kernel panic): doSysMasked runs sigprocmask(SIG_SETMASK=3,
+               SIGMASK, 0) immediately before the syscall. op=0 DCE ioctls sleep in
+               msleep("dceffmmi") inside the kernel; if a signal interrupts that
+               sleep after the object is unlinked, the error path hits a NULL deref
+               at 0x50ECE9 -> panic. Blocking signals prevents the interrupt. */
+            function doSysMasked(num, a0,a1,a2,a3,a4,pg){
+              doSys(340, 3n, SIGMASK, 0n, 0n, 0n, pg);
+              return doSys(num, a0,a1,a2,a3,a4,pg);
+            }
             var pg398=22, ourPid=0;
             var P398=baseAddr+0x5000n, U398=baseAddr+0x3000n;
+            /* port fix (kernel panic): sigmask buffer for sigprocmask. Blocks
+               all signals before op=0 DCE ioctls that sleep in msleep("dceffmmi")
+               inside the kernel, preventing the interrupted-sleep NULL deref at
+               0x50ECE9. Placed in a free slot between FLGW (0x0c0) and RBUF
+               (0x100). */
+            var SIGMASK=baseAddr+0x1cd0n;
+            RW.writeBytes(SIGMASK,[0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff]);
             RW.writeBytes(P398,[47,100,101,118,47,100,99,101,0]); // "/dev/dce"
             doSys(5,P398,2n,0n,0n,0n,pg398++);
             var fd398=RW.read64(SCR);
@@ -689,7 +705,7 @@ function run(){
             if(fd398<0x1000n){
               var z398; for(z398=0;z398<0x60;z398++) RW.write8(U398+BigInt(z398),0);
               RW.write32(U398,0); RW.write32(U398+4n,0x20);
-              doSys(54,fd398,0xc0588212n,U398,0n,0n,pg398++);
+              doSysMasked(54,fd398,0xc0588212n,U398,0n,0n,pg398++);
               plog("X1408S-DCE-CREATE","rv=0x"+RW.read64(SCR).toString(16)+" q8=0x"+RW.read64(U398+8n).toString(16)+" q10=0x"+RW.read64(U398+0x10n).toString(16)+" q18=0x"+RW.read64(U398+0x18n).toString(16)+" pg="+pg398);
               for(z398=0;z398<0x60;z398++) RW.write8(U398+BigInt(z398),0);
               RW.write32(U398,1); RW.write32(U398+4n,0x20);
@@ -1113,7 +1129,7 @@ function run(){
                   var runErr=async function(rig,sl,sh,tag,cmd,setup,timeoutMs){
                     zR(A1,0x60); setup();
                     RW.write32(DONE1,0); RW.write64(rig.F,0); RW.write64(rig.F+0x38n,0);
-                    wBuildCalls(rig,[{num:54,args:[fd398,cmd,A1],save:rig.F},{num:999,args:[],save:rig.F+0x38n}],0n,DONE1,rig.F+0x30n,0);
+                    wBuildCalls(rig,[{num:340,args:[3n,SIGMASK,0n]},{num:54,args:[fd398,cmd,A1],save:rig.F},{num:999,args:[],save:rig.F+0x38n}],0n,DONE1,rig.F+0x30n,0);
                     var t0=Date.now();
                     var rr=await Promise.race([rig.rpc("fire",sl,sh), new Promise(function(res){setTimeout(function(){res({timeout:true});},timeoutMs||900);})]);
                     var dt=Date.now()-t0;
@@ -1186,7 +1202,7 @@ function run(){
                     zR(U398,0x60);
                     RW.write32(U398,0);
                     RW.write32(U398+4n, 0x40+pc);
-                    doSys(54, fd398, cmdDce, U398, 0n, 0n, pg398++);
+                    doSysMasked(54, fd398, cmdDce, U398, 0n, 0n, pg398++);
                     var prvP=RW.read64(SCR);
                     var pxx=RW.read64(U398+8n);
                     var pxi=(prvP===0n) ? Number(pxx/0x4000n) : -1;
@@ -1217,18 +1233,13 @@ function run(){
                   if(!highOk){ plog("X1408S-ABORT","himap"); return; }
 
                   var DA=PAD+0x900n;
-                  /* port fix (kernel panic): the DCE race park workers each
-                     call op=0 and can sleep in msleep("dceffmmi") inside the
-                     kernel. If that sleep is interrupted by a signal (EINTR/
-                     ERESTART) after rig2 already unlinked the object, the
-                     error path hits a NULL deref -> kernel panic / console
-                     shutdown. Block all signals with sigprocmask (syscall 340,
-                     SIG_SETMASK=3, 16 x 0xff) right before the op=0 ioctl in
-                     each park worker chain. This is the most common shutdown
-                     cause; other panic causes are not addressed.
-                     SIGMASK sits in a free PAD slot (FLGW=0x0c0, RBUF=0x100). */
-                  var SIGMASK=PAD+0x0d0n;
-                  RW.writeBytes(SIGMASK,[0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff]);
+                  /* port fix (kernel panic): SIGMASK is declared earlier (near
+                     the DCE open) and filled with 16 x 0xff. It sits in a free
+                     slot at baseAddr+0x1cd0n (between FLGW=0x0c0 and
+                     RBUF=0x100). The park workers below and all op=0 DCE
+                     ioctls use sigprocmask(SIG_SETMASK=3, SIGMASK, 0) to block
+                     signals before sleeping in msleep("dceffmmi"), preventing
+                     the interrupted-sleep NULL deref at 0x50ECE9. */
                   var sub1Setup=function(){ RW.write32(A1,1); RW.write16(A1+8n,0xa5a5); RW.write64(A1+0x10n,0n); RW.write64(A1+0x18n,0n); RW.write64(A1+0x20n,0n); RW.write64(A1+0x28n,0n); };
                   var sub0Orig=function(){ RW.write32(A1,0); RW.write64(A1+8n,0n); RW.write64(A1+0x10n,0n); RW.write64(A1+0x18n,0n); RW.write64(A1+0x20n,MBUF); RW.write64(A1+0x28n,0n); };
                   var parkRigs=[];
@@ -1333,7 +1344,7 @@ function run(){
                     var dl2=Date.now()+1000;
                     while((RW.read32(FLGW)>>>0)!==1 && Date.now()<dl2){}
                     var tC0=Date.now();
-                    doSys(54,fd398,cmdDce,A0,0n,0n,22);
+                    doSysMasked(54,fd398,cmdDce,A0,0n,0n,22);
                     var dtC=Date.now()-tC0;
                     var rvCre=RW.read64(SCR);
                     var a8v=RW.read64(A0+8n), a10v=RW.read64(A0+0x10n);
