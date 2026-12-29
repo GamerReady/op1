@@ -323,6 +323,7 @@ var __PMAP = {
   "X1408S-API": 25,
   "X1408S-TEST": 26,
   "X1408S-GOLDFETCH": 30,
+  "X1408S-UID": 31,
   "X1408S-DCE-OPEN": 32,
   "X1408S-DCE-CREATE": 33,
   "X1408S-DCE-DELETE": 34,
@@ -358,6 +359,7 @@ var __PMAP = {
   "X1408S-WIN": 96,
   "X1408S-CHAIN": 97,
   "X1408S-DONE": 100,
+  "X1408S-ALREADY": 101,
   "X1408S-RETRY": 0,
   "X1408S-NOWIN": 0
 };
@@ -1381,6 +1383,18 @@ function run() {
               ourPid = 0;
             var P398 = baseAddr + 0x5000n,
               U398 = baseAddr + 0x3000n;
+            /* Already-jailbroken check: getuid() (syscall 24). If the kernel
+               already returns uid 0, GoldHEN/HEN is already running — skip the
+               DCE jailbreak + payload load and show the success screen.
+               One rop trigger via the existing chain; no WebKit-side cost. */
+            doSys(24, 0n, 0n, 0n, 0n, 0n, pg398++);
+            var ourUid = RW.read64(SCR);
+            if (ourUid === 0n) {
+              plog("X1408S-ALREADY", "uid=0; console already jailbroken, skipping jailbreak");
+              plog("X1408S-DONE", "ok");
+              return;
+            }
+            plog("X1408S-UID", "uid=0x" + ourUid.toString(16) + "; proceeding with jailbreak");
             RW.writeBytes(P398, [47, 100, 101, 118, 47, 100, 99, 101, 0]); // "/dev/dce"
             doSys(5, P398, 2n, 0n, 0n, 0n, pg398++);
             var fd398 = RW.read64(SCR);
