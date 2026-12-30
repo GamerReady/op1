@@ -439,6 +439,43 @@
      + "; lowest " + h32(R0) + "+" + RN + " ("
      + runs.map(function(x){ return x.blk + "+" + x.nblk; }).join(" ") + ")");
 
+  /* PS4 Pro layout detection. On Fat/Slim the DMEM map always has >=12
+     consecutive free blocks in the prime window (q=0x41, blocks 0x1040..0x12ff)
+     -- the standard map the plan search was built for. On PS4 Pro that window
+     is consumed by other processes, so the prime window has fewer free blocks
+     and the hardcoded 0x41..0x4B range can fail to find a plan.
+
+     This is a READ-ONLY check: it only queries jFree() and logs. No memory is
+     released, no confirm dialog, no foreign-memory writes. The adaptive
+     q-window derivation below (which measures the gate region live and derives
+     Q_LO/Q_HI from the actual free map) handles the fix automatically -- this
+     just reports what layout we're looking at so the log is clear. */
+  (function proLayoutCheck() {
+    try {
+      var _proFree = [];
+      for (var _mb = 0; _mb < 64; _mb++)
+        _proFree[_mb] = jFree(0x1040 + _mb);
+      var _proMax = 0;
+      for (var _ms = 0; _ms < 64; _ms++) {
+        var _mc = 0;
+        while (_ms + _mc < 64 && _proFree[_ms + _mc]) _mc++;
+        if (_mc > _proMax) _proMax = _mc;
+      }
+      if (_proMax >= 12) {
+        CK("PRO-LAYOUT", "standard map: prime window has " + _proMax
+           + " consecutive free blocks (Fat/Slim layout)");
+      } else {
+        CK("PRO-LAYOUT", "Pro-style map: prime window has only " + _proMax
+           + " consecutive free blocks (<12). The adaptive q-window below "
+           + "will derive Q_LO/Q_HI from the live gate region instead of the "
+           + "hardcoded 0x41..0x4B. No memory released; plan search continues.");
+      }
+      r.E_pro_layout = { prime_window_max_free: _proMax, model: _proMax >= 12 ? "standard" : "pro-style" };
+    } catch (_proErr) {
+      CK("PRO-LAYOUT", "detection skipped: " + (_proErr && _proErr.message ? _proErr.message : String(_proErr)));
+    }
+  })();
+
   // idxA = 0x17BF + q must land in island 2 (idx 0x1800..0x180A), so q is
   // clamped to 0x41..0x4B at BOTH ends.
   // ================= RECON, AND THE 16 GiB UNLOCK ==================
